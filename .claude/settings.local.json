@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__zread__get_repo_structure",
+      "Bash(cargo check:*)",
+      "Bash(pnpm build:*)",
+      "Bash(pnpm install:*)",
+      "Bash(cargo test:*)",
+      "Bash(netstat:*)",
+      "Bash(findstr:*)",
+      "Bash(taskkill:*)",
+      "Bash(cmd:*)",
+      "Bash(powershell:*)",
+      "Bash(timeout:*)",
+      "Bash(ping:*)"
+    ],
+    "additionalDirectories": [
+      "D:\\ClineWorkSpace\\TauriBevyWidget"
+    ]
+  }
+}

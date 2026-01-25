@@ -1,0 +1,163 @@
+//! Tauri commands for the Bevy plugin.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use tauri::{command, AppHandle, Manager, Runtime};
+
+use crate::models::*;
+use crate::BevyExt;
+use crate::Result;
+
+/// Global frame counter for frame tracking
+static FRAME_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// Update a single Bevy frame from the frontend.
+/// This command is called via requestAnimationFrame to drive the Bevy render loop.
+///
+/// IMPORTANT: Bevy's app.update() must run on the main thread because:
+/// 1. GPU rendering requires the window handle (NonSend resource)
+/// 2. wgpu backend requires operations on the device creation thread
+#[command]
+pub(crate) async fn update_frame<R: Runtime>(app: AppHandle<R>) -> Result<u64> {
+    let frame = FRAME_COUNTER.fetch_add(1, Ordering::Relaxed);
+
+    // Use a channel to communicate between main thread and async context
+    let (tx, rx) = std::sync::mpsc::channel::<Result<()>>();
+    let tx = Arc::new(Mutex::new(tx));
+    let app_clone = app.clone();
+
+    // Run Bevy update on the main thread
+    app.run_on_main_thread(move || {
+        let result = app_clone.bevy().update_without_sleep();
+        if let Err(e) = tx.lock().unwrap().send(result) {
+            eprintln!("[BEVY ERROR] Failed to send update result: {:?}", e);
+        }
+    })
+    .map_err(|e| crate::Error::Bevy(format!("Failed to run on main thread: {:?}", e)))?;
+
+    // Wait for the result from the main thread
+    match rx.recv() {
+        Ok(result) => {
+            result?;
+            Ok(frame)
+        }
+        Err(e) => Err(crate::Error::Bevy(format!(
+            "Failed to receive update result: {:?}",
+            e
+        ))),
+    }
+}
+
+/// Query if Bevy runtime is ready.
+#[command]
+pub(crate) async fn is_bevy_ready<R: Runtime>(app: AppHandle<R>) -> Result<bool> {
+    Ok(app.bevy().is_ready())
+}
+
+/// Update camera viewport for a specific viewport ID.
+#[command]
+pub(crate) async fn set_viewport<R: Runtime>(
+    app: AppHandle<R>,
+    config: ViewportConfig,
+) -> Result<()> {
+    app.bevy()
+        .set_viewport(config.id, config.x, config.y, config.width, config.height)
+}
+
+/// Inject keyboard input into Bevy from the frontend.
+#[command]
+pub(crate) async fn inject_keyboard<R: Runtime>(
+    app: AppHandle<R>,
+    key: String,
+    pressed: bool,
+) -> Result<()> {
+    app.bevy().inject_keyboard(&key, pressed)
+}
+
+/// Get the number of registered viewports.
+#[command]
+pub(crate) async fn get_viewport_count<R: Runtime>(app: AppHandle<R>) -> Result<usize> {
+    Ok(app.bevy().viewport_count())
+}
+
+/// List all registered viewport IDs.
+#[command]
+pub(crate) async fn list_viewports<R: Runtime>(app: AppHandle<R>) -> Result<Vec<String>> {
+    Ok(app.bevy().list_viewports())
+}
+
+/// Remove a viewport.
+#[command]
+pub(crate) async fn remove_viewport<R: Runtime>(app: AppHandle<R>, id: String) -> Result<bool> {
+    Ok(app.bevy().remove_viewport(&id))
+}
+
+/// Legacy ping command (kept for compatibility).
+#[command]
+pub(crate) async fn ping<R: Runtime>(_app: AppHandle<R>, value: Option<String>) -> Result<String> {
+    Ok(value.unwrap_or_else(|| "pong".to_string()))
+}
+
+/// Sync the Bevy window size with the Webview window size.
+#[command]
+pub(crate) async fn sync_window_size<R: Runtime>(
+    app: AppHandle<R>,
+    width: u32,
+    height: u32,
+) -> Result<()> {
+    let (tx, rx) = std::sync::mpsc::channel::<Result<()>>();
+    let tx = Arc::new(Mutex::new(tx));
+    let app_clone = app.clone();
+
+    app.run_on_main_thread(move || {
+        let result = app_clone
+            .bevy()
+            .handle_window_event(tauri::WindowEvent::Resized(tauri::PhysicalSize::new(
+                width, height,
+            )));
+        if let Err(e) = tx.lock().unwrap().send(result) {
+            eprintln!("[BEVY ERROR] Failed to send sync_window_size result: {:?}", e);
+        }
+    })
+    .map_err(|e| crate::Error::Bevy(format!("Failed to run on main thread: {:?}", e)))?;
+
+    match rx.recv() {
+        Ok(result) => result,
+        Err(e) => Err(crate::Error::Bevy(format!(
+            "Failed to receive sync_window_size result: {:?}",
+            e
+        ))),
+    }
+}
+
+/// Initialize the Bevy runtime.
+/// This command triggers the Bevy runtime initialization on the main thread.
+#[command]
+pub(crate) async fn init_bevy<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    // Get the main window
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| crate::Error::Bevy("No main window found".to_string()))?;
+
+    // Use a channel to communicate between main thread and worker thread
+    let (tx, rx) = std::sync::mpsc::channel::<Result<()>>();
+    let tx = Arc::new(Mutex::new(tx));
+    let app_clone = app.clone();
+
+    app.run_on_main_thread(move || {
+        let result = app_clone.bevy().init_runtime(window.clone());
+        if let Err(e) = tx.lock().unwrap().send(result) {
+            eprintln!("[BEVY ERROR] Failed to send init result: {:?}", e);
+        }
+    })
+    .map_err(|e| crate::Error::Bevy(format!("Failed to run on main thread: {:?}", e)))?;
+
+    // Wait for the result from the main thread
+    match rx.recv() {
+        Ok(result) => result,
+        Err(e) => Err(crate::Error::Bevy(format!(
+            "Failed to receive init result: {:?}",
+            e
+        ))),
+    }
+}

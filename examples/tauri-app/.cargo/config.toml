@@ -1,0 +1,17 @@
+# Cargo configuration for faster builds using lld linker on Windows
+
+[target.x86_64-pc-windows-msvc]
+# Use lld-link for faster linking (LLD 21.1.3 installed)
+rustflags = ["-C", "link-arg=-fuse-ld=lld"]
+
+[profile.dev]
+# Incremental compilation for faster rebuilds
+incremental = true
+# No optimization for fastest compilation
+opt-level = 0
+# Increase parallelism for compilation
+codegen-units = 256
+
+[profile.dev.package."*"]
+# Optimize dependencies for better runtime performance in dev mode
+opt-level = 3

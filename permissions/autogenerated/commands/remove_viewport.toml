@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-remove-viewport"
+description = "Enables the remove_viewport command without any pre-configured scope."
+commands.allow = ["remove_viewport"]
+
+[[permission]]
+identifier = "deny-remove-viewport"
+description = "Denies the remove_viewport command without any pre-configured scope."
+commands.deny = ["remove_viewport"]

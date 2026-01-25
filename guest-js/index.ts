@@ -1,0 +1,587 @@
+//! Tauri Plugin Bevy - Guest JavaScript/TypeScript API
+//!
+//! This module provides both low-level command access and high-level APIs
+//! for integrating Bevy 3D rendering into Tauri applications.
+
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+
+// ============================================================================
+// Type Definitions
+// ============================================================================
+
+/**
+ * Configuration for a camera viewport.
+ *
+ * Uses normalized coordinates (0-1) relative to the window.
+ * For example, a viewport covering the entire window would be:
+ * `{ id: "main", x: 0, y: 0, width: 1, height: 1 }`
+ */
+export interface ViewportConfig {
+  /** Unique identifier for this viewport */
+  id: string;
+  /** X position in normalized coordinates (0-1) */
+  x: number;
+  /** Y position in normalized coordinates (0-1) */
+  y: number;
+  /** Width in normalized coordinates (0-1) */
+  width: number;
+  /** Height in normalized coordinates (0-1) */
+  height: number;
+}
+
+/**
+ * Keyboard input event for injecting into Bevy.
+ */
+export interface KeyboardInput {
+  /** Key code (e.g., "KeyW", "Space", "Enter", "Escape") */
+  key: string;
+  /** Whether the key is pressed (true) or released (false) */
+  pressed: boolean;
+}
+
+/**
+ * Options for configuring the Bevy plugin.
+ */
+export interface BevyOptions {
+  /** Target frame rate (default: 60) */
+  targetFps?: number;
+  /** Whether the window should be transparent (default: true) */
+  transparent?: boolean;
+  /** Whether to enable the Bevy UI plugin (default: false) */
+  enableUi?: boolean;
+  /** Whether to enable the Bevy audio plugin (default: false) */
+  enableAudio?: boolean;
+  /** Whether to enable the Bevy animation plugin (default: false) */
+  enableAnimation?: boolean;
+  /** Whether to enable the Bevy GLTF plugin (default: false) */
+  enableGltf?: boolean;
+}
+
+// ============================================================================
+// Low-Level Command API
+// ============================================================================
+
+/**
+ * Query if the Bevy runtime is ready.
+ *
+ * @returns Promise resolving to true if Bevy is initialized and ready
+ */
+export async function isBevyReady(): Promise<boolean> {
+  return await invoke('plugin:bevy|is_bevy_ready');
+}
+
+/**
+ * Update a single Bevy frame.
+ *
+ * This function is called via requestAnimationFrame to drive the Bevy render loop.
+ *
+ * @returns Promise resolving to the frame number
+ */
+export async function updateFrame(): Promise<number> {
+  return await invoke('plugin:bevy|update_frame');
+}
+
+/**
+ * Initialize the Bevy runtime.
+ *
+ * This command must be called before using any Bevy functionality.
+ * It initializes the Bevy engine and prepares it for rendering.
+ *
+ * @returns Promise that resolves when Bevy is initialized
+ */
+export async function initBevy(): Promise<void> {
+  await invoke('plugin:bevy|init_bevy');
+}
+
+/**
+ * Update a camera viewport configuration.
+ *
+ * @param config - The viewport configuration with normalized coordinates
+ * @returns Promise that resolves when the viewport is updated
+ */
+export async function setViewport(config: ViewportConfig): Promise<void> {
+  await invoke('plugin:bevy|set_viewport', { config });
+}
+
+/**
+ * Inject keyboard input into Bevy from the frontend.
+ *
+ * Note: This command currently has limitations and requires mutable
+ * access to the Bevy runtime.
+ *
+ * @param input - The keyboard input to inject
+ * @returns Promise that resolves when input is injected
+ */
+export async function injectKeyboard(input: KeyboardInput): Promise<void> {
+  await invoke('plugin:bevy|inject_keyboard', { key: input.key, pressed: input.pressed });
+}
+
+/**
+ * Get the number of registered viewports.
+ *
+ * @returns Promise resolving to the viewport count
+ */
+export async function getViewportCount(): Promise<number> {
+  return await invoke('plugin:bevy|get_viewport_count');
+}
+
+/**
+ * List all registered viewport IDs.
+ *
+ * @returns Promise resolving to an array of viewport IDs
+ */
+export async function listViewports(): Promise<string[]> {
+  return await invoke('plugin:bevy|list_viewports');
+}
+
+/**
+ * Remove a viewport by ID.
+ *
+ * @param id - The viewport ID to remove
+ * @returns Promise resolving to true if the viewport was removed
+ */
+export async function removeViewport(id: string): Promise<boolean> {
+  return await invoke('plugin:bevy|remove_viewport', { id });
+}
+
+/**
+ * Legacy ping command (kept for compatibility).
+ *
+ * @param value - Optional value to echo back
+ * @returns Promise resolving to the echoed value or "pong"
+ */
+export async function ping(value?: string): Promise<string> {
+  return await invoke('plugin:bevy|ping', { value });
+}
+
+/**
+ * Sync Bevy's window size with the current Webview window.
+ */
+export async function syncWindowSize(): Promise<void> {
+  const tauriWindow = getCurrentWindow();
+  const size = await tauriWindow.innerSize();
+  await invoke('plugin:bevy|sync_window_size', { width: size.width, height: size.height });
+}
+
+// ============================================================================
+// High-Level API Classes
+// ============================================================================
+
+/**
+ * Manages Bevy viewports, automatically tracking DOM elements
+ * and updating viewport positions as the window resizes.
+ */
+export class BevyViewportManager {
+  private viewports = new Map<string, HTMLElement>();
+  private resizeObserver: ResizeObserver | null = null;
+  private ready: boolean = false;
+  private frameLoopId: number | null = null;
+  private unlistenResize: (() => void) | null = null;
+  private scrollHandler: (() => void) | null = null;
+
+  /**
+   * Initialize the viewport manager.
+   *
+   * Waits for Bevy to be ready before setting up tracking and frame loop.
+   */
+  async init(): Promise<void> {
+    this.ready = await isBevyReady();
+    if (!this.ready) {
+      // Wait for bevy-ready event
+      await new Promise<void>((resolve) => {
+        const unlisten = listen<boolean>('bevy-ready', () => {
+          this.ready = true;
+          unlisten.then((u) => u());
+          resolve();
+        });
+      });
+    }
+
+    // Set up resize handler for container elements
+    this.setupResizeObserver();
+
+    // Set up scroll listener for viewport position updates
+    this.scrollHandler = () => {
+      requestAnimationFrame(() => {
+        this.updateAllViewports();
+      });
+    };
+    window.addEventListener('scroll', this.scrollHandler, true);
+
+    // Sync Bevy window size before starting the render loop
+    await syncWindowSize();
+
+    // Set up Tauri window resize listener
+    const tauriWindow = getCurrentWindow();
+    this.unlistenResize = await tauriWindow.onResized(async () => {
+      await syncWindowSize();
+      this.updateAllViewports();
+    });
+
+    // Start the render loop
+    this.startFrameLoop();
+  }
+
+  /**
+   * Register a viewport for automatic tracking.
+   *
+   * @param id - Unique identifier for this viewport
+   * @param element - The DOM element to track
+   */
+  registerViewport(id: string, element: HTMLElement): void {
+    this.viewports.set(id, element);
+
+    // Update viewport immediately
+    this.updateViewport(id);
+
+    // Track element size changes
+    if (this.resizeObserver) {
+      this.resizeObserver.observe(element);
+    }
+  }
+
+  /**
+   * Unregister a viewport.
+   *
+   * @param id - The viewport ID to unregister
+   */
+  unregisterViewport(id: string): void {
+    const element = this.viewports.get(id);
+    if (element && this.resizeObserver) {
+      this.resizeObserver.unobserve(element);
+    }
+    this.viewports.delete(id);
+    removeViewport(id);
+  }
+
+  /**
+   * Update all registered viewports.
+   */
+  updateAllViewports(): void {
+    for (const id of this.viewports.keys()) {
+      this.updateViewport(id);
+    }
+  }
+
+  /**
+   * Destroy the viewport manager and clean up resources.
+   */
+  destroy(): void {
+    this.stopFrameLoop();
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+      this.resizeObserver = null;
+    }
+    if (this.unlistenResize) {
+      this.unlistenResize();
+      this.unlistenResize = null;
+    }
+    if (this.scrollHandler) {
+      window.removeEventListener('scroll', this.scrollHandler, true);
+      this.scrollHandler = null;
+    }
+    this.viewports.clear();
+  }
+
+  /**
+   * Start the render loop using requestAnimationFrame.
+   */
+  private startFrameLoop(): void {
+    if (this.frameLoopId !== null) {
+      return; // Already running
+    }
+
+    let isRunning = true;
+    let consecutiveErrors = 0;
+    const MAX_CONSECUTIVE_ERRORS = 10;
+
+    const loop = async () => {
+      if (!isRunning) {
+        return;
+      }
+
+      try {
+        // Call update synchronously - wait for it to complete
+        await updateFrame();
+        consecutiveErrors = 0; // Reset error counter on success
+      } catch (e) {
+        consecutiveErrors++;
+        console.error(`[BevyViewportManager] Frame update error (${consecutiveErrors}/${MAX_CONSECUTIVE_ERRORS}):`, e);
+
+        // Stop loop after too many consecutive errors
+        if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+          console.error('[BevyViewportManager] Too many consecutive errors, stopping frame loop');
+          return;
+        }
+      }
+
+      // Schedule next frame
+      this.frameLoopId = requestAnimationFrame(loop);
+    };
+
+    this.frameLoopId = requestAnimationFrame(loop);
+  }
+
+  /**
+   * Stop the render loop.
+   */
+  private stopFrameLoop(): void {
+    if (this.frameLoopId !== null) {
+      cancelAnimationFrame(this.frameLoopId);
+      this.frameLoopId = null;
+    }
+  }
+
+  /**
+   * Check if a specific viewport exists.
+   */
+  hasViewport(id: string): boolean {
+    return this.viewports.has(id);
+  }
+
+  /**
+   * Get the number of registered viewports.
+   */
+  get count(): number {
+    return this.viewports.size;
+  }
+
+  /**
+   * Check if the manager is ready.
+   */
+  get isReady(): boolean {
+    return this.ready;
+  }
+
+  private setupResizeObserver(): void {
+    // Observe container resizes
+    this.resizeObserver = new ResizeObserver(() => {
+      requestAnimationFrame(() => {
+        this.updateAllViewports();
+      });
+    });
+  }
+
+  private updateViewport(id: string): void {
+    const element = this.viewports.get(id);
+    if (!element) return;
+
+    const rect = element.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const windowWidth = window.innerWidth;
+    const windowHeight = window.innerHeight;
+
+    // Check if element is completely outside the window
+    const isFullyOutside =
+      rect.right < 0 ||
+      rect.left > windowWidth ||
+      rect.bottom < 0 ||
+      rect.top > windowHeight;
+
+    if (isFullyOutside) {
+      // Set size to 0 to skip rendering
+      setViewport({ id, x: 0, y: 0, width: 0, height: 0 });
+      return;
+    }
+
+    // Calculate intersection of element with window (clipped to visible area)
+    const visibleLeft = Math.max(0, rect.left);
+    const visibleTop = Math.max(0, rect.top);
+    const visibleRight = Math.min(windowWidth, rect.right);
+    const visibleBottom = Math.min(windowHeight, rect.bottom);
+
+    // Should not happen due to isFullyOutside check, but keep for safety
+    if (visibleRight <= visibleLeft || visibleBottom <= visibleTop) {
+      setViewport({ id, x: 0, y: 0, width: 0, height: 0 });
+      return;
+    }
+
+    const visibleWidth = visibleRight - visibleLeft;
+    const visibleHeight = visibleBottom - visibleTop;
+
+    // Convert to normalized coordinates
+    const x = visibleLeft / windowWidth;
+    const y = visibleTop / windowHeight;
+    const width = visibleWidth / windowWidth;
+    const height = visibleHeight / windowHeight;
+
+    const config: ViewportConfig = {
+      id,
+      x,
+      y,
+      width,
+      height,
+    };
+
+    setViewport(config);
+  }
+}
+
+/**
+ * Manages keyboard input forwarding to Bevy.
+ *
+ * Attaches event listeners to the window to capture keyboard
+ * events and forward them to the Bevy engine.
+ */
+export class BevyInputManager {
+  private keyDownListener: ((event: KeyboardEvent) => void) | null = null;
+  private keyUpListener: ((event: KeyboardEvent) => void) | null = null;
+  private attached: boolean = false;
+
+  /**
+   * Attach keyboard event listeners to the window.
+   *
+   * @param onKeyDown - Optional callback for key down events
+   * @param onKeyUp - Optional callback for key up events
+   */
+  attachKeyboardListeners(
+    onKeyDown?: (event: KeyboardEvent) => void,
+    onKeyUp?: (event: KeyboardEvent) => void
+  ): void {
+    if (this.attached) return;
+
+    this.keyDownListener = (event: KeyboardEvent) => {
+      const key = this.convertKeyEvent(event);
+      if (key) {
+        injectKeyboard({ key, pressed: true });
+      }
+      onKeyDown?.(event);
+    };
+
+    this.keyUpListener = (event: KeyboardEvent) => {
+      const key = this.convertKeyEvent(event);
+      if (key) {
+        injectKeyboard({ key, pressed: false });
+      }
+      onKeyUp?.(event);
+    };
+
+    window.addEventListener('keydown', this.keyDownListener);
+    window.addEventListener('keyup', this.keyUpListener);
+    this.attached = true;
+  }
+
+  /**
+   * Detach keyboard event listeners.
+   */
+  detachKeyboardListeners(): void {
+    if (!this.attached) return;
+
+    if (this.keyDownListener) {
+      window.removeEventListener('keydown', this.keyDownListener);
+      this.keyDownListener = null;
+    }
+    if (this.keyUpListener) {
+      window.removeEventListener('keyup', this.keyUpListener);
+      this.keyUpListener = null;
+    }
+    this.attached = false;
+  }
+
+  /**
+   * Check if listeners are currently attached.
+   */
+  get isAttached(): boolean {
+    return this.attached;
+  }
+
+  private convertKeyEvent(event: KeyboardEvent): string | null {
+    // Map keyboard events to Bevy key codes
+    const code = event.code;
+
+    // Handle special keys
+    switch (code) {
+      case 'Space':
+        return 'Space';
+      case 'Enter':
+        return 'Enter';
+      case 'Escape':
+        return 'Escape';
+      case 'ShiftLeft':
+      case 'ShiftRight':
+        return 'Shift';
+      case 'ControlLeft':
+      case 'ControlRight':
+        return 'Control';
+      case 'AltLeft':
+      case 'AltRight':
+        return 'Alt';
+    }
+
+    // Handle letter keys (KeyA, KeyB, etc.)
+    if (code.startsWith('Key') && code.length === 4) {
+      return code;
+    }
+
+    // Handle digit keys (Digit0-9)
+    if (code.startsWith('Digit') && code.length === 6) {
+      return code;
+    }
+
+    // Fall back to the key itself for single characters
+    if (event.key.length === 1) {
+      return event.key;
+    }
+
+    return null;
+  }
+}
+
+// ============================================================================
+// Integration Factory
+// ============================================================================
+
+/**
+ * Result type for the Bevy integration factory.
+ */
+export interface BevyIntegration {
+  /** Viewport manager instance */
+  viewports: BevyViewportManager;
+  /** Input manager instance */
+  input: BevyInputManager;
+  /** Whether Bevy is ready */
+  ready: boolean;
+}
+
+/**
+ * Create a complete Bevy integration with viewport and input management.
+ *
+ * This is the recommended way to integrate Bevy into your application.
+ *
+ * @example
+ * ```ts
+ * import { createBevyIntegration } from 'tauri-plugin-bevy-api';
+ *
+ * const bevy = await createBevyIntegration();
+ *
+ * // Register a viewport
+ * const canvas = document.getElementById('bevy-canvas');
+ * bevy.viewports.registerViewport('main', canvas);
+ *
+ * // Enable keyboard input
+ * bevy.input.attachKeyboardListeners();
+ *
+ * // Clean up on unmount
+ * onUnmount(() => {
+ *   bevy.viewports.destroy();
+ *   bevy.input.detachKeyboardListeners();
+ * });
+ * ```
+ *
+ * @returns Promise resolving to a BevyIntegration object
+ */
+export async function createBevyIntegration(): Promise<BevyIntegration> {
+  // First, initialize the Bevy runtime
+  await initBevy();
+
+  const viewports = new BevyViewportManager();
+  await viewports.init();
+
+  const input = new BevyInputManager();
+  const ready = viewports.isReady;
+
+  return { viewports, input, ready };
+}

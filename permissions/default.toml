@@ -1,0 +1,48 @@
+# Default permissions for the Bevy plugin
+
+[default]
+description = "Default permissions for the Bevy plugin"
+permissions = [
+  "allow-update-frame",
+  "allow-is-bevy-ready",
+  "allow-init-bevy",
+  "allow-set-viewport",
+  "allow-inject-keyboard",
+  "allow-get-viewport-count",
+  "allow-list-viewports",
+  "allow-remove-viewport",
+  "allow-sync-window-size",
+  "allow-ping",
+]
+
+# Individual command permissions
+
+[allow-update-frame]
+description = "Allows updating a single Bevy frame (drives render loop)"
+
+[allow-is-bevy-ready]
+description = "Allows checking if Bevy runtime is ready"
+
+[allow-init-bevy]
+description = "Allows initializing the Bevy runtime"
+
+[allow-set-viewport]
+description = "Allows updating viewport geometry for a specific viewport ID"
+
+[allow-inject-keyboard]
+description = "Allows injecting keyboard input into Bevy"
+
+[allow-get-viewport-count]
+description = "Allows getting the number of registered viewports"
+
+[allow-list-viewports]
+description = "Allows listing all viewport IDs"
+
+[allow-remove-viewport]
+description = "Allows removing a viewport"
+
+[allow-sync-window-size]
+description = "Allows syncing the Bevy window size with the Webview window"
+
+[allow-ping]
+description = "Allows sending ping to the plugin (legacy command)"

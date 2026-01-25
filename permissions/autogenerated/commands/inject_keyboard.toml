@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-inject-keyboard"
+description = "Enables the inject_keyboard command without any pre-configured scope."
+commands.allow = ["inject_keyboard"]
+
+[[permission]]
+identifier = "deny-inject-keyboard"
+description = "Denies the inject_keyboard command without any pre-configured scope."
+commands.deny = ["inject_keyboard"]
