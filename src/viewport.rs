@@ -137,10 +137,11 @@ pub fn update_viewport(
             .filter_map(|(_, viewport_id)| {
                 registry.get(&viewport_id.0).and_then(|data| {
                     let d = data.lock().unwrap();
-                    if d.width > 0.0 && d.height > 0.0 {
-                        Some((viewport_id.0.clone(), (d.x, d.y, d.width, d.height)))
-                    } else {
+                    // Skip viewports with zero or negative dimensions (hidden/off-screen)
+                    if d.width <= 0.0 || d.height <= 0.0 {
                         None
+                    } else {
+                        Some((viewport_id.0.clone(), (d.x, d.y, d.width, d.height)))
                     }
                 })
             })
@@ -161,6 +162,8 @@ pub fn update_viewport(
 
             // Skip if viewport is too small or invalid
             if width_clamped <= 0.0 || height_clamped <= 0.0 {
+                // Hide the camera by setting viewport to None
+                camera.viewport = None;
                 continue;
             }
 
@@ -192,6 +195,9 @@ pub fn update_viewport(
                 physical_size: safe_size,
                 ..default()
             });
+        } else {
+            // Viewport data not found or has zero size - hide the camera
+            camera.viewport = None;
         }
     }
 }
