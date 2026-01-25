@@ -112,6 +112,7 @@ pub fn init_with_options<R: Runtime>(options: BevyPluginOptions) -> TauriPlugin<
             commands::is_bevy_ready,
             commands::init_bevy,
             commands::set_viewport,
+            commands::set_viewports_batch,
             commands::inject_keyboard,
             commands::get_viewport_count,
             commands::list_viewports,

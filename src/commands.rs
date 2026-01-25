@@ -64,6 +64,20 @@ pub(crate) async fn set_viewport<R: Runtime>(
         .set_viewport(config.id, config.x, config.y, config.width, config.height)
 }
 
+/// Batch update multiple viewports in a single IPC call.
+/// This is more efficient than calling set_viewport multiple times.
+#[command]
+pub(crate) async fn set_viewports_batch<R: Runtime>(
+    app: AppHandle<R>,
+    batch: BatchViewportConfig,
+) -> Result<()> {
+    let bevy = app.bevy();
+    for config in batch.viewports {
+        bevy.set_viewport(config.id, config.x, config.y, config.width, config.height)?;
+    }
+    Ok(())
+}
+
 /// Inject keyboard input into Bevy from the frontend.
 #[command]
 pub(crate) async fn inject_keyboard<R: Runtime>(

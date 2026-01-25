@@ -106,6 +106,17 @@ export async function setViewport(config: ViewportConfig): Promise<void> {
 }
 
 /**
+ * Batch update multiple viewports in a single IPC call.
+ * More efficient than calling setViewport multiple times.
+ *
+ * @param configs - Array of viewport configurations
+ * @returns Promise that resolves when all viewports are updated
+ */
+export async function setViewportsBatch(configs: ViewportConfig[]): Promise<void> {
+  await invoke('plugin:bevy|set_viewports_batch', { batch: { viewports: configs } });
+}
+
+/**
  * Inject keyboard input into Bevy from the frontend.
  *
  * Note: This command currently has limitations and requires mutable
@@ -181,6 +192,21 @@ export class BevyViewportManager {
   private unlistenResize: (() => void) | null = null;
   private scrollHandler: (() => void) | null = null;
 
+  // Optimization: cache previous viewport configs for diff detection
+  private previousConfigs = new Map<string, ViewportConfig>();
+  // Throttle control
+  private updateScheduled: boolean = false;
+  private updateRafId: number | null = null;
+  // Minimum change threshold (in normalized coordinates) to trigger an update
+  private updateThreshold: number;
+  // Use batch updates for better performance
+  private useBatchUpdates: boolean;
+
+  constructor(options?: { updateThreshold?: number; useBatchUpdates?: boolean }) {
+    this.updateThreshold = options?.updateThreshold ?? 0.001; // 0.1% minimum change
+    this.useBatchUpdates = options?.useBatchUpdates ?? true;
+  }
+
   /**
    * Initialize the viewport manager.
    *
@@ -204,9 +230,7 @@ export class BevyViewportManager {
 
     // Set up scroll listener for viewport position updates
     this.scrollHandler = () => {
-      requestAnimationFrame(() => {
-        this.updateAllViewports();
-      });
+      this.scheduleUpdate();
     };
     window.addEventListener('scroll', this.scrollHandler, true);
 
@@ -217,7 +241,7 @@ export class BevyViewportManager {
     const tauriWindow = getCurrentWindow();
     this.unlistenResize = await tauriWindow.onResized(async () => {
       await syncWindowSize();
-      this.updateAllViewports();
+      this.scheduleUpdate();
     });
 
     // Start the render loop
@@ -253,16 +277,80 @@ export class BevyViewportManager {
       this.resizeObserver.unobserve(element);
     }
     this.viewports.delete(id);
+    this.previousConfigs.delete(id);
     removeViewport(id);
   }
 
   /**
+   * Schedule a batched update (throttled).
+   * Multiple calls within the same frame will result in only one update.
+   */
+  private scheduleUpdate(): void {
+    if (this.updateScheduled) {
+      return; // Already scheduled
+    }
+    this.updateScheduled = true;
+
+    if (this.updateRafId !== null) {
+      cancelAnimationFrame(this.updateRafId);
+    }
+
+    this.updateRafId = requestAnimationFrame(() => {
+      this.updateAllViewports();
+      this.updateScheduled = false;
+      this.updateRafId = null;
+    });
+  }
+
+  /**
    * Update all registered viewports.
+   * Uses batch update when enabled for better performance.
    */
   updateAllViewports(): void {
-    for (const id of this.viewports.keys()) {
-      this.updateViewport(id);
+    if (this.useBatchUpdates) {
+      this.updateAllViewportsBatch();
+    } else {
+      for (const id of this.viewports.keys()) {
+        this.updateViewport(id);
+      }
     }
+  }
+
+  /**
+   * Batch update all viewports in a single IPC call.
+   * More efficient when updating multiple viewports.
+   */
+  private updateAllViewportsBatch(): void {
+    const configs: ViewportConfig[] = [];
+
+    for (const id of this.viewports.keys()) {
+      const config = this.calculateViewportConfig(id);
+      if (config) {
+        // Only add if it changed significantly
+        const previous = this.previousConfigs.get(id);
+        if (!previous || this.configDiffers(config, previous)) {
+          configs.push(config);
+          this.previousConfigs.set(id, config);
+        }
+      }
+    }
+
+    // Send all updates in a single IPC call
+    if (configs.length > 0) {
+      setViewportsBatch(configs);
+    }
+  }
+
+  /**
+   * Check if two configs differ significantly.
+   */
+  private configDiffers(a: ViewportConfig, b: ViewportConfig): boolean {
+    return (
+      Math.abs(a.x - b.x) > this.updateThreshold ||
+      Math.abs(a.y - b.y) > this.updateThreshold ||
+      Math.abs(a.width - b.width) > this.updateThreshold ||
+      Math.abs(a.height - b.height) > this.updateThreshold
+    );
   }
 
   /**
@@ -282,7 +370,12 @@ export class BevyViewportManager {
       window.removeEventListener('scroll', this.scrollHandler, true);
       this.scrollHandler = null;
     }
+    if (this.updateRafId !== null) {
+      cancelAnimationFrame(this.updateRafId);
+      this.updateRafId = null;
+    }
     this.viewports.clear();
+    this.previousConfigs.clear();
   }
 
   /**
@@ -358,18 +451,22 @@ export class BevyViewportManager {
   private setupResizeObserver(): void {
     // Observe container resizes
     this.resizeObserver = new ResizeObserver(() => {
-      requestAnimationFrame(() => {
-        this.updateAllViewports();
-      });
+      this.scheduleUpdate();
     });
   }
 
-  private updateViewport(id: string): void {
+  /**
+   * Calculate viewport configuration for a single viewport.
+   * Returns the config or null if viewport is not visible.
+   */
+  private calculateViewportConfig(id: string): ViewportConfig | null {
     const element = this.viewports.get(id);
-    if (!element) return;
+    if (!element) return null;
 
     const rect = element.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
+    if (rect.width <= 0 || rect.height <= 0) {
+      return { id, x: 0, y: 0, width: 0, height: 0 };
+    }
 
     const windowWidth = window.innerWidth;
     const windowHeight = window.innerHeight;
@@ -382,9 +479,7 @@ export class BevyViewportManager {
       rect.top > windowHeight;
 
     if (isFullyOutside) {
-      // Set size to 0 to skip rendering
-      setViewport({ id, x: 0, y: 0, width: 0, height: 0 });
-      return;
+      return { id, x: 0, y: 0, width: 0, height: 0 };
     }
 
     // Calculate intersection of element with window (clipped to visible area)
@@ -395,8 +490,7 @@ export class BevyViewportManager {
 
     // Should not happen due to isFullyOutside check, but keep for safety
     if (visibleRight <= visibleLeft || visibleBottom <= visibleTop) {
-      setViewport({ id, x: 0, y: 0, width: 0, height: 0 });
-      return;
+      return { id, x: 0, y: 0, width: 0, height: 0 };
     }
 
     const visibleWidth = visibleRight - visibleLeft;
@@ -408,15 +502,19 @@ export class BevyViewportManager {
     const width = visibleWidth / windowWidth;
     const height = visibleHeight / windowHeight;
 
-    const config: ViewportConfig = {
-      id,
-      x,
-      y,
-      width,
-      height,
-    };
+    return { id, x, y, width, height };
+  }
 
-    setViewport(config);
+  /**
+   * Update a single viewport immediately (used during registration).
+   * This bypasses batching for initial setup.
+   */
+  private updateViewport(id: string): void {
+    const config = this.calculateViewportConfig(id);
+    if (config) {
+      setViewport(config);
+      this.previousConfigs.set(id, config);
+    }
   }
 }
 
