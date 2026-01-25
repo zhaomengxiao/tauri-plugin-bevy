@@ -202,10 +202,6 @@ export class BevyViewportManager {
   // Use batch updates for better performance
   private readonly useBatchUpdates: boolean;
 
-  // Cache Tauri window size for normalized coordinate calculation
-  private tauriWindowWidth: number = 0;
-  private tauriWindowHeight: number = 0;
-
   constructor(options?: { updateThreshold?: number; useBatchUpdates?: boolean }) {
     this.updateThreshold = options?.updateThreshold ?? 0.001; // 0.1% minimum change
     this.useBatchUpdates = options?.useBatchUpdates ?? true;
@@ -229,12 +225,6 @@ export class BevyViewportManager {
       });
     }
 
-    // Get initial Tauri window size for accurate normalized coordinates
-    const tauriWindow = getCurrentWindow();
-    const size = await tauriWindow.innerSize();
-    this.tauriWindowWidth = size.width;
-    this.tauriWindowHeight = size.height;
-
     // Set up resize handler for container elements
     this.setupResizeObserver();
 
@@ -248,10 +238,8 @@ export class BevyViewportManager {
     await syncWindowSize();
 
     // Set up Tauri window resize listener
+    const tauriWindow = getCurrentWindow();
     this.unlistenResize = await tauriWindow.onResized(async () => {
-      const newSize = await tauriWindow.innerSize();
-      this.tauriWindowWidth = newSize.width;
-      this.tauriWindowHeight = newSize.height;
       await syncWindowSize();
       this.scheduleUpdate();
     });
@@ -482,10 +470,8 @@ export class BevyViewportManager {
       return { id, x: 0, y: 0, width: 0, height: 0 };
     }
 
-    // Use cached Tauri window size instead of window.innerWidth/Height
-    // This ensures normalized coordinates match Bevy's physical window size
-    const windowWidth = this.tauriWindowWidth || window.innerWidth;
-    const windowHeight = this.tauriWindowHeight || window.innerHeight;
+    const windowWidth = window.innerWidth;
+    const windowHeight = window.innerHeight;
 
     // Check if element is completely outside the window
     const isFullyOutside =
