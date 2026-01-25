@@ -391,6 +391,18 @@
           "markdownDescription": "Denies the set_viewport command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_viewports_batch command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-viewports-batch",
+          "markdownDescription": "Enables the set_viewports_batch command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_viewports_batch command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-viewports-batch",
+          "markdownDescription": "Denies the set_viewports_batch command without any pre-configured scope."
+        },
+        {
           "description": "Enables the sync_window_size command without any pre-configured scope.",
           "type": "string",
           "const": "allow-sync-window-size",
@@ -415,10 +427,10 @@
           "markdownDescription": "Denies the update_frame command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the Bevy plugin\n#### This default permission set includes:\n\n- `allow-update-frame`\n- `allow-is-bevy-ready`\n- `allow-init-bevy`\n- `allow-set-viewport`\n- `allow-inject-keyboard`\n- `allow-get-viewport-count`\n- `allow-list-viewports`\n- `allow-remove-viewport`\n- `allow-sync-window-size`\n- `allow-ping`",
+          "description": "Default permissions for the Bevy plugin\n#### This default permission set includes:\n\n- `allow-update-frame`\n- `allow-is-bevy-ready`\n- `allow-init-bevy`\n- `allow-set-viewport`\n- `allow-set-viewports-batch`\n- `allow-inject-keyboard`\n- `allow-get-viewport-count`\n- `allow-list-viewports`\n- `allow-remove-viewport`\n- `allow-sync-window-size`\n- `allow-ping`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the Bevy plugin\n#### This default permission set includes:\n\n- `allow-update-frame`\n- `allow-is-bevy-ready`\n- `allow-init-bevy`\n- `allow-set-viewport`\n- `allow-inject-keyboard`\n- `allow-get-viewport-count`\n- `allow-list-viewports`\n- `allow-remove-viewport`\n- `allow-sync-window-size`\n- `allow-ping`"
+          "markdownDescription": "Default permissions for the Bevy plugin\n#### This default permission set includes:\n\n- `allow-update-frame`\n- `allow-is-bevy-ready`\n- `allow-init-bevy`\n- `allow-set-viewport`\n- `allow-set-viewports-batch`\n- `allow-inject-keyboard`\n- `allow-get-viewport-count`\n- `allow-list-viewports`\n- `allow-remove-viewport`\n- `allow-sync-window-size`\n- `allow-ping`"
         }
       ]
     }

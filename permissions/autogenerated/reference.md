@@ -8,6 +8,7 @@ Default permissions for the Bevy plugin
 - `allow-is-bevy-ready`
 - `allow-init-bevy`
 - `allow-set-viewport`
+- `allow-set-viewports-batch`
 - `allow-inject-keyboard`
 - `allow-get-viewport-count`
 - `allow-list-viewports`
@@ -228,6 +229,32 @@ Enables the set_viewport command without any pre-configured scope.
 <td>
 
 Denies the set_viewport command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`bevy:allow-set-viewports-batch`
+
+</td>
+<td>
+
+Enables the set_viewports_batch command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`bevy:deny-set-viewports-batch`
+
+</td>
+<td>
+
+Denies the set_viewports_batch command without any pre-configured scope.
 
 </td>
 </tr>

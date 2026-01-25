@@ -7,6 +7,7 @@ permissions = [
   "allow-is-bevy-ready",
   "allow-init-bevy",
   "allow-set-viewport",
+  "allow-set-viewports-batch",
   "allow-inject-keyboard",
   "allow-get-viewport-count",
   "allow-list-viewports",
@@ -28,6 +29,9 @@ description = "Allows initializing the Bevy runtime"
 
 [allow-set-viewport]
 description = "Allows updating viewport geometry for a specific viewport ID"
+
+[allow-set-viewports-batch]
+description = "Allows batch updating multiple viewports in a single IPC call"
 
 [allow-inject-keyboard]
 description = "Allows injecting keyboard input into Bevy"

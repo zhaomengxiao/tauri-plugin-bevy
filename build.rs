@@ -3,6 +3,7 @@ const COMMANDS: &[&str] = &[
   "is_bevy_ready",
   "init_bevy",
   "set_viewport",
+  "set_viewports_batch",
   "inject_keyboard",
   "get_viewport_count",
   "list_viewports",

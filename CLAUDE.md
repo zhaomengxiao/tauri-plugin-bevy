@@ -283,6 +283,62 @@ The example app uses Svelte + Vite:
 - All access to `BevyRuntime` must occur on the main thread
 - Use `app.run_on_main_thread()` for cross-thread calls from async commands
 
+### Command Permissions
+
+**CRITICAL**: When adding new Tauri commands, you must update permissions in multiple locations. If you forget, the command will fail with "not allowed" or "Command not found".
+
+**Required Steps** (must complete ALL 4):
+
+1. **Add command to `src/commands.rs`** with `#[command]` attribute:
+   ```rust
+   #[command]
+   pub(crate) async fn my_new_command<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+       // implementation
+   }
+   ```
+
+2. **Register in `src/lib.rs`** `invoke_handler!` macro:
+   ```rust
+   .invoke_handler(tauri::generate_handler![
+       commands::update_frame,
+       commands::my_new_command,  // <-- Add here
+       // ... other commands
+   ])
+   ```
+
+3. **Add to `build.rs` COMMANDS array**:
+   ```rust
+   const COMMANDS: &[&str] = &[
+       "update_frame",
+       "my_new_command",  // <-- Add here (snake_case)
+       // ...
+   ];
+   ```
+
+4. **Add permission to `permissions/default.toml`**:
+   ```toml
+   permissions = [
+       "allow-update-frame",
+       "allow-my-new-command",  # <-- Add here (snake_case with allow- prefix)
+       # ...
+   ]
+
+   [allow-my-new-command]
+   description = "Allows doing X, Y, Z"
+   ```
+
+**Error messages if incomplete**:
+- Missing in permissions: `"bevy.my_new_command not allowed"`
+- Missing in build.rs or invoke_handler: `"Command not found"`
+- Schema mismatch: Run `pnpm install` in example app to regenerate schemas
+
+**After modifying permissions**:
+```bash
+cd examples/tauri-app
+pnpm install  # Regenerates schemas from permissions
+pnpm tauri dev
+```
+
 ### Debugging
 
 - Check terminal output for debug messages when running dev mode
