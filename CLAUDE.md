@@ -2,9 +2,40 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+**Table of Contents**
+
+- [Project Overview](#project-overview)
+- [Development Commands](#development-commands)
+- [Architecture](#architecture)
+  - [Core Design Principles](#core-design-principles)
+  - [Plugin Structure](#plugin-structure)
+  - [Key Types and Methods](#key-types-and-methods)
+  - [Auto Camera System](#auto-camera-system) ⭐ NEW
+  - [Data Flow Diagram](#data-flow-diagram) ⭐ NEW
+- [Adding New Commands](#adding-new-commands)
+- [Debug Logging](#debug-logging)
+- [Permissions](#permissions)
+- [Build System](#build-system)
+- [Example App](#example-app)
+- [Common Issues](#common-issues)
+- [Critical Development Notes](#critical-development-notes)
+  - [Window Transparency](#window-transparency) ⭐ CRITICAL
+  - [Window Size Synchronization](#window-size-synchronization)
+  - [Coordinate Systems](#coordinate-systems)
+  - [Thread Safety](#thread-safety)
+  - [Command Permissions](#command-permissions)
+  - [Debugging](#debugging)
+- [Performance Optimization](#performance-optimization) ⭐ NEW
+- [Testing](#testing)
+- [See Also](#see-also)
+
+---
+
 ## Project Overview
 
 Tauri Plugin bevy is a cross-platform Tauri 2.x plugin that integrates Bevy game engine functionality with Tauri applications. The plugin enables **multi-viewport rendering**, where Bevy 3D content can be rendered to multiple DOM elements within a single Tauri window.
+
+> **📚 For detailed usage instructions, see [USER_MANUAL.md](USER_MANUAL.md)**
 
 ### Key Features
 
@@ -13,6 +44,9 @@ Tauri Plugin bevy is a cross-platform Tauri 2.x plugin that integrates Bevy game
 - **Tauri window integration**: Uses the existing Tauri window rather than creating a new Bevy window
 - **Keyboard input forwarding**: Forward keyboard events from frontend to Bevy
 - **Normalized coordinates**: Viewport positions use 0-1 normalized coordinates for DPI independence
+- **Auto camera creation**: Automatically creates cameras for new viewports (⭐ NEW)
+- **Batch viewport updates**: Efficient IPC calls for multiple viewports (⭐ NEW)
+- **Window size synchronization**: Automatic window resize handling (⭐ NEW)
 
 ## Development Commands
 
@@ -181,6 +215,163 @@ The `guest-js/index.ts` file provides the frontend API:
 - `BevyInputManager` - Keyboard event listener manager
 - `createBevyIntegration()` - Factory function that creates both managers
 
+### Auto Camera System ⭐ NEW
+
+The plugin includes an automatic camera creation system that simplifies viewport management.
+
+**Key Components:**
+
+| Component | Location | Purpose |
+|-----------|----------|---------|
+| `CameraConfigRegistry` | `src/auto_camera.rs` | Stores camera configurations per viewport |
+| `DefaultCameraConfig` | `src/auto_camera.rs` | Predefined camera presets |
+| `auto_create_cameras` | `src/auto_camera.rs` | System that creates cameras for new viewports |
+
+**Camera Presets:**
+
+```rust
+// Available presets
+DefaultCameraConfig::front()      // Front-facing view
+DefaultCameraConfig::top_down()   // Top-down view
+DefaultCameraConfig::side()       // Side view
+DefaultCameraConfig::isometric()  // Isometric view
+DefaultCameraConfig::corner()     // Corner diagonal view
+```
+
+**How It Works:**
+
+1. Frontend registers a viewport with `registerViewport(id, element)`
+2. `setViewport` command adds the viewport to `ViewportRegistry`
+3. `auto_create_cameras` system detects new viewport IDs
+4. System creates a camera entity with:
+   - `ViewportId(id)` component
+   - `EditorCamera` marker component
+   - Camera from `CameraConfigRegistry` or default config
+5. `update_viewport` system updates the camera's viewport rect each frame
+
+**Custom Camera Configuration:**
+
+```rust
+// In your Bevy app setup
+fn setup_custom_cameras(mut registry: ResMut<CameraConfigRegistry>) {
+    registry.register(
+        "my_preset".to_string(),
+        DefaultCameraConfig {
+            position: Vec3::new(10.0, 10.0, 10.0),
+            look_at: Vec3::ZERO,
+            up: Vec3::Y,
+            order: 5,
+        }
+    );
+}
+```
+
+### Data Flow Diagram ⭐ NEW
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                        Frontend (Browser)                      │
+│                                                                  │
+│  ┌──────────────┐        ┌──────────────────┐                  │
+│  │ DOM Element  │───────→│ ViewportManager  │                  │
+│  │ (div/canvas) │        │ (TypeScript)     │                  │
+│  └──────────────┘        └────────┬─────────┘                  │
+│                                   │                             │
+│                                   │ registerViewport()          │
+│                                   ↓                             │
+│                           ┌──────────────────┐                  │
+│                           │ setViewport()   │                   │
+│                           │ IPC Command     │                   │
+│                           └────────┬─────────┘                  │
+└───────────────────────────────────┼─────────────────────────────┘
+                                    │ IPC Call
+                                    ↓
+┌─────────────────────────────────────────────────────────────────┐
+│                        Rust Backend (Tauri)                     │
+│                                                                  │
+│  ┌─────────────────────────────────────────────────────────┐    │
+│  │                    Tauri Command Layer                  │    │
+│  │  ┌───────────────────────────────────────────────────┐  │    │
+│  │  │ init_bevy, set_viewport, update_frame, etc.      │  │    │
+│  │  └───────────────────────┬───────────────────────────┘  │    │
+│  └──────────────────────────┼──────────────────────────────┘    │
+│                             │                                   │
+│                             ↓                                   │
+│  ┌─────────────────────────────────────────────────────────┐    │
+│  │                  Bevy<R> Plugin State                  │    │
+│  │  ┌───────────────────────────────────────────────────┐  │    │
+│  │  │ viewport_registry: SharedViewportRegistry         │  │    │
+│  │  │   - ViewportRegistry (Bevy Resource)              │  │    │
+│  │  │   - HashMap<String, ViewportData>                │  │    │
+│  │  │   - Stores normalized coordinates (0-1)          │  │    │
+│  │  └───────────────────────────────────────────────────┘  │    │
+│  └──────────────────────────┼──────────────────────────────┘    │
+│                             │                                   │
+│                             ↓                                   │
+│  ┌─────────────────────────────────────────────────────────┐    │
+│  │                     BevyRuntime                         │    │
+│  │  ┌───────────────────────────────────────────────────┐  │    │
+│  │  │ Bevy App                                          │  │    │
+│  │  │  ┌─────────────────────────────────────────────┐  │  │    │
+│  │  │  │ Systems:                                    │  │  │    │
+│  │  │  │  - auto_create_cameras (creates cameras)     │  │  │    │
+│  │  │  │  - update_viewport (updates viewport rect)   │  │  │    │
+│  │  │  │  - rotate_cube (demo animation)              │  │  │    │
+│  │  │  └─────────────────────────────────────────────┘  │  │    │
+│  │  │                                                   │  │    │
+│  │  │  Camera Entities:                                  │  │    │
+│  │  │  ┌─────────────────────────────────────────────┐  │  │    │
+│  │  │  │ Camera1                    Camera2          │  │  │    │
+│  │  │  │  - ViewportId("main")       - ViewportId("pip")│ │ │    │
+│  │  │  │  - EditorCamera              - EditorCamera  │  │  │    │
+│  │  │  │  - Camera3dBundle            - Camera3dBundle│  │  │    │
+│  │  │  └─────────────────────────────────────────────┘  │  │    │
+│  │  └───────────────────────────────────────────────────┘  │    │
+│  └──────────────────────────┼──────────────────────────────┘    │
+│                             │                                   │
+│                             ↓                                   │
+│  ┌─────────────────────────────────────────────────────────┐    │
+│  │                   Rendering Pipeline                    │    │
+│  │  ┌───────────────────────────────────────────────────┐  │    │
+│  │  │ Camera renders to viewport rectangle on surface   │  │    │
+│  │  │                                                    │  │    │
+│  │  │  ┌─────────────────────────────────────────┐     │  │    │
+│  │  │  │         Tauri Window Surface            │     │  │    │
+│  │  │  │  ┌─────────┐          ┌─────────┐        │     │  │    │
+│  │  │  │  │ Viewport1│          │ Viewport2│        │     │  │    │
+│  │  │  │  │ (main)   │          │ (pip)    │        │     │  │    │
+│  │  │  │  └─────────┘          └─────────┘        │     │  │    │
+│  │  │  └─────────────────────────────────────────┘     │  │    │
+│  │  └───────────────────────────────────────────────────┘  │    │
+│  └─────────────────────────────────────────────────────────┘    │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+**Key Data Structures:**
+
+```rust
+// Viewport registry (shared between Tauri and Bevy)
+pub struct ViewportRegistry {
+    pub viewports: HashMap<String, Arc<Mutex<ViewportData>>>,
+}
+
+pub struct ViewportData {
+    pub x: f32,      // Normalized X (0-1)
+    pub y: f32,      // Normalized Y (0-1)
+    pub width: f32,  // Normalized width (0-1)
+    pub height: f32, // Normalized height (0-1)
+}
+
+// Camera components
+#[derive(Component)]
+pub struct ViewportId(pub String);
+
+#[derive(Component)]
+pub struct EditorCamera;
+```
+
+---
+
 ## Adding New Commands
 
 1. Define request/response models in `src/models.rs`
@@ -240,6 +431,67 @@ The example app uses Svelte + Vite:
 - Ensure runtime is initialized before injecting input
 
 ## Critical Development Notes
+
+### Window Transparency ⭐ CRITICAL
+
+**Issue**: Bevy renders to the back layer of the Tauri window, while the frontend HTML/CSS renders to the front layer. If the frontend has a background color, it will completely block the Bevy rendering.
+
+**Requirements**:
+1. **Tauri window must be transparent**:
+   ```json
+   // src-tauri/tauri.conf.json
+   {
+     "app": {
+       "windows": [{
+         "transparent": true  // ← REQUIRED
+       }]
+     }
+   }
+   ```
+
+2. **Global CSS must be transparent**:
+   ```css
+   /* src/style.css */
+   :root {
+     background-color: transparent;
+   }
+
+   html, body, #app {
+     background: transparent;
+   }
+   ```
+
+3. **Component-level styles must be transparent**:
+   ```svelte
+   <style>
+     :global(body) {
+       background: transparent;
+     }
+     :global(html) {
+       background: transparent;
+     }
+   </style>
+   ```
+
+4. **Viewport elements must be transparent**:
+   ```svelte
+   <div class="bevy-viewport" style="background: transparent;"></div>
+   ```
+
+**Why**: Bevy renders on a separate layer behind the webview. If the webview has any background color, it will occlude the Bevy rendering.
+
+**Testing**:
+- Use browser DevTools to verify `background: transparent` on all relevant elements
+- Check that `html` and `body` have transparent computed styles
+- Verify that viewport container elements are transparent
+
+**Common mistakes**:
+- Forgetting to set `:global(body)` background to transparent in Svelte
+- Setting background colors on container elements
+- Using `background-color` instead of `background` shorthand
+- Not checking inherited background colors from parent elements
+
+---
 
 ### Window Size Synchronization
 
@@ -346,6 +598,135 @@ pnpm tauri dev
 - Verify viewport IDs match between frontend and Bevy camera components
 - Check that cameras have both `EditorCamera` and `ViewportId` components
 
-### See Also
+## Performance Optimization ⭐ NEW
 
+### Batch Updates
+
+The `setViewportsBatch` command updates multiple viewports in a single IPC call:
+
+**TypeScript:**
+```typescript
+await setViewportsBatch([
+  { id: 'v1', x: 0, y: 0, width: 0.5, height: 1 },
+  { id: 'v2', x: 0.5, y: 0, width: 0.5, height: 1 }
+])
+```
+
+**Performance Benefits:**
+- Single IPC round-trip instead of N
+- Reduced serialization overhead
+- Better cache locality in Rust
+
+### Viewport Update Threshold
+
+`BevyViewportManager` supports change detection to avoid unnecessary updates:
+
+```typescript
+const manager = new BevyViewportManager({
+  updateThreshold: 0.001  // Only update if change > 0.1%
+})
+```
+
+**Recommended Thresholds:**
+- `0.001` (0.1%) - Default, good for smooth animations
+- `0.005` (0.5%) - Better performance, acceptable for most apps
+- `0.01` (1%) - Maximum performance, may skip small adjustments
+
+### Frame Loop Optimization
+
+The frame loop includes error recovery to prevent infinite error loops:
+
+```typescript
+// From guest-js/index.ts
+const MAX_CONSECUTIVE_ERRORS = 10;
+
+if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+  console.error('Too many consecutive errors, stopping frame loop');
+  return;
+}
+```
+
+**Best Practices:**
+- Always handle errors in frame updates
+- Use error boundaries in React/Svelte
+- Monitor frame rate in production builds
+
+### Memory Management
+
+**Resource Cleanup:**
+```typescript
+// Always clean up on component unmount
+onUnmount(() => {
+  bevy.viewports.destroy()
+  bevy.input.detachKeyboardListeners()
+})
+```
+
+**Viewport Lifecycle:**
+- Unregister unused viewports
+- Remove camera entities when viewport is removed
+- Clear event listeners on destroy
+
+### Profiling
+
+**Enable Bevy Diagnostics:**
+```rust
+// In bevy_runtime.rs
+use bevy::diagnostic::FrameTimeDiagnosticsPlugin;
+use bevy::diagnostic::EntityCountDiagnosticsPlugin;
+
+app.add_plugins(FrameTimeDiagnosticsPlugin::default());
+app.add_plugins(EntityCountDiagnosticsPlugin::default());
+```
+
+**Measure Frame Time:**
+```bash
+# Run with frame time diagnostics
+RUST_LOG=bevy::diagnostic=info pnpm tauri dev
+```
+
+### Common Performance Pitfalls
+
+❌ **Don't:**
+```typescript
+// Bad - Multiple IPC calls
+for (const viewport of viewports) {
+  await setViewport(viewport.config)
+}
+
+// Bad - Updating every frame on every scroll event
+window.addEventListener('scroll', () => {
+  await setViewport(config)  // No throttling
+})
+```
+
+✅ **Do:**
+```typescript
+// Good - Batch update
+await setViewportsBatch(viewports.map(v => v.config))
+
+// Good - Throttled updates
+manager.scheduleUpdate()  // BevyViewportManager handles throttling
+```
+
+## Testing
+
+See [TESTING.md](TESTING.md) for comprehensive testing documentation.
+
+### Quick Test Checklist
+
+- [ ] Plugin compiles without errors (`cargo check`)
+- [ ] TypeScript API builds (`pnpm build`)
+- [ ] Example app runs (`pnpm tauri dev`)
+- [ ] Viewports render correctly
+- [ ] Window resize works
+- [ ] Keyboard input works
+- [ ] No memory leaks (check with Valgrind on Linux)
+
+## See Also
+
+- **[USER_MANUAL.md](USER_MANUAL.md)** - Comprehensive user guide with examples ⭐ NEW
+- [TESTING.md](TESTING.md) - Testing guide
 - [FIXES.md](FIXES.md) - Detailed documentation of window size sync fix
+- [Bevy Engine Docs](https://bevyengine.org/learn/) - Official Bevy documentation
+- [Tauri Docs](https://tauri.app/v1/guides/) - Official Tauri documentation

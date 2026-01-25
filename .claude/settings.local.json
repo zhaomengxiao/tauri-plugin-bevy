@@ -7,7 +7,8 @@
       "Bash(pushd:*)",
       "Bash(popd:*)",
       "Bash(git add:*)",
-      "Bash(git commit:*)"
+      "Bash(git commit:*)",
+      "mcp__acp__Bash"
     ],
     "additionalDirectories": [
       "D:\\ClineWorkSpace\\TauriBevyWidget"
