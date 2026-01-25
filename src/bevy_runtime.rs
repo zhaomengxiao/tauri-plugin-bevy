@@ -1,7 +1,6 @@
 //! Core Bevy runtime integration with Tauri event loop.
 
 use bevy::app::PluginsState;
-use bevy::camera::Viewport;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use bevy::render::settings::{RenderCreation, WgpuSettings};
@@ -11,7 +10,8 @@ use bevy::window::CompositeAlphaMode;
 use std::sync::Arc;
 use tauri::Runtime;
 
-use crate::viewport::{EditorCamera, SharedViewportRegistry, ViewportId};
+use crate::viewport::SharedViewportRegistry;
+use crate::auto_camera::{CameraConfigRegistry, auto_create_cameras};
 use tauri::WebviewWindow;
 
 /// Bevy runtime that manages the Bevy App and provides external frame control.
@@ -42,6 +42,7 @@ impl BevyRuntime {
         // Set up window
         app.insert_resource(ClearColor(Color::srgb(0.1, 0.1, 0.15)));
         app.insert_resource(SharedViewportRegistry(viewport_registry));
+        app.insert_resource(CameraConfigRegistry::default());
 
         // Insert the Tauri window as a NonSend resource (important!)
         app.insert_non_send_resource(window);
@@ -74,6 +75,9 @@ impl BevyRuntime {
             Startup,
             (crate::window::replace_window_handle, setup_default_scene),
         );
+        // Auto-create cameras for dynamically registered viewports
+        app.add_systems(Update, auto_create_cameras);
+        // Update viewports and rotate cube
         app.add_systems(Update, (rotate_cube, crate::viewport::update_viewport));
 
         app.finish();
@@ -167,83 +171,15 @@ impl BevyRuntime {
     }
 }
 
-/// Setup a default 3D scene with two cameras (main and PIP).
+/// Setup a default 3D scene with lights and objects.
+///
+/// Camera entities are now created automatically by the `auto_create_cameras`
+/// system when viewports are registered from the frontend.
 fn setup_default_scene(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    window: Single<&Window>,
 ) {
-    let window_size = window.resolution.physical_size();
-
-    // Main camera
-    commands.spawn((
-        Camera3d::default(),
-        Camera {
-            order: 0,
-            viewport: Some(Viewport {
-                physical_position: UVec2::new(window_size.x / 4, window_size.y / 4),
-                physical_size: UVec2::new(window_size.x / 2, window_size.y / 2),
-                ..default()
-            }),
-            ..default()
-        },
-        EditorCamera,
-        ViewportId("main".to_string()),
-        Transform::from_xyz(0.0, 2.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),
-    ));
-
-    // Picture-in-Picture camera
-    commands.spawn((
-        Camera3d::default(),
-        Camera {
-            order: 1,
-            viewport: Some(Viewport {
-                physical_position: UVec2::new(window_size.x - 200, 0),
-                physical_size: UVec2::new(200, 150),
-                ..default()
-            }),
-            ..default()
-        },
-        EditorCamera,
-        ViewportId("pip".to_string()),
-        Transform::from_xyz(5.0, 5.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),
-    ));
-
-    // Sidebar camera (top-down view)
-    commands.spawn((
-        Camera3d::default(),
-        Camera {
-            order: 2,
-            viewport: Some(Viewport {
-                physical_position: UVec2::new(window_size.x - 220, 160),
-                physical_size: UVec2::new(200, 150),
-                ..default()
-            }),
-            ..default()
-        },
-        EditorCamera,
-        ViewportId("sidebar".to_string()),
-        Transform::from_xyz(0.0, 8.0, 0.0).looking_at(Vec3::ZERO, Vec3::NEG_Y),
-    ));
-
-    // Bottom camera (isometric view)
-    commands.spawn((
-        Camera3d::default(),
-        Camera {
-            order: 3,
-            viewport: Some(Viewport {
-                physical_position: UVec2::new(0, window_size.y - 160),
-                physical_size: UVec2::new(window_size.x, 150),
-                ..default()
-            }),
-            ..default()
-        },
-        EditorCamera,
-        ViewportId("bottom".to_string()),
-        Transform::from_xyz(4.0, 3.0, 4.0).looking_at(Vec3::ZERO, Vec3::Y),
-    ));
-
     // Lights
     commands.spawn(AmbientLight {
         color: Color::srgb(1.0, 1.0, 1.0),

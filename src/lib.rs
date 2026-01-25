@@ -35,10 +35,12 @@ mod error;
 mod models;
 mod viewport;
 mod window;
+mod auto_camera;
 
 // Re-export key types for users
 pub use bevy_runtime::BevyRuntime;
 pub use viewport::{EditorCamera, SharedViewportRegistry, ViewportData, ViewportId, ViewportRegistry, update_viewport};
+pub use auto_camera::{CameraConfigRegistry, DefaultCameraConfig, auto_create_cameras};
 pub use window::{css_to_physical_pixels, handle_window_factor_change, handle_window_resize, insert_window_handle, physical_to_css_pixels};
 
 // Platform-specific Bevy type
