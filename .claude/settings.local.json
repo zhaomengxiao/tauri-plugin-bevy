@@ -1,21 +1,36 @@
 {
   "permissions": {
     "allow": [
-      "mcp__zread__get_repo_structure",
-      "Bash(cargo check:*)",
-      "Bash(pnpm build:*)",
-      "Bash(pnpm install:*)",
-      "Bash(cargo test:*)",
-      "Bash(netstat:*)",
-      "Bash(findstr:*)",
-      "Bash(taskkill:*)",
-      "Bash(cmd:*)",
-      "Bash(powershell:*)",
-      "Bash(timeout:*)",
-      "Bash(ping:*)"
+      "Bash(pnpm tauri dev)",
+      "Edit",
+      "Bash(cd:*)",
+      "Bash(pushd:*)",
+      "Bash(popd:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)"
     ],
     "additionalDirectories": [
       "D:\\ClineWorkSpace\\TauriBevyWidget"
     ]
-  }
+  },
+  "model": "opus",
+  "enabledPlugins": {
+    "glm-plan-usage@zai-coding-plugins": true,
+    "glm-plan-bug@zai-coding-plugins": true,
+    "rust-analyzer-lsp@claude-plugins-official": true,
+    "frontend-design@claude-plugins-official": true,
+    "github@claude-plugins-official": true,
+    "code-review@claude-plugins-official": true,
+    "typescript-lsp@claude-plugins-official": true,
+    "feature-dev@claude-plugins-official": true,
+    "commit-commands@claude-plugins-official": true,
+    "Notion@claude-plugins-official": true,
+    "learning-output-style@claude-plugins-official": true,
+    "code-simplifier@claude-plugins-official": true,
+    "tauri@delorenzo-skills": true,
+    "clangd-lsp@claude-plugins-official": true,
+    "notebooklm@delorenzo-skills": true,
+    "plugin-dev@claude-plugins-official": true
+  },
+  "outputStyle": "Structural Thinking"
 }

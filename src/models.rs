@@ -33,15 +33,6 @@ impl ViewportConfig {
             height,
         }
     }
-
-    /// Check if this config differs significantly from another.
-    /// Used to avoid unnecessary updates when values haven't changed much.
-    pub fn differs_significantly(&self, other: &ViewportConfig, threshold: f32) -> bool {
-        (self.x - other.x).abs() > threshold
-            || (self.y - other.y).abs() > threshold
-            || (self.width - other.width).abs() > threshold
-            || (self.height - other.height).abs() > threshold
-    }
 }
 
 /// Multiple viewport configurations for batch updates.

@@ -227,6 +227,23 @@ fn setup_default_scene(
         Transform::from_xyz(0.0, 8.0, 0.0).looking_at(Vec3::ZERO, Vec3::NEG_Y),
     ));
 
+    // Bottom camera (isometric view)
+    commands.spawn((
+        Camera3d::default(),
+        Camera {
+            order: 3,
+            viewport: Some(Viewport {
+                physical_position: UVec2::new(0, window_size.y - 160),
+                physical_size: UVec2::new(window_size.x, 150),
+                ..default()
+            }),
+            ..default()
+        },
+        EditorCamera,
+        ViewportId("bottom".to_string()),
+        Transform::from_xyz(4.0, 3.0, 4.0).looking_at(Vec3::ZERO, Vec3::Y),
+    ));
+
     // Lights
     commands.spawn(AmbientLight {
         color: Color::srgb(1.0, 1.0, 1.0),

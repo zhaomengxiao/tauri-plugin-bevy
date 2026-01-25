@@ -19,6 +19,7 @@
   let mainViewportRef = null
   let pipViewportRef = null
   let sidebarViewportRef = null
+  let bottomViewportRef = null
 
   onMount(async () => {
     try {
@@ -44,6 +45,10 @@
       if (sidebarViewportRef) {
         console.log('[App] Registering sidebar viewport')
         bevy.viewports.registerViewport('sidebar', sidebarViewportRef)
+      }
+      if (bottomViewportRef) {
+        console.log('[App] Registering bottom viewport')
+        bevy.viewports.registerViewport('bottom', bottomViewportRef)
       }
 
       // Update status
@@ -116,6 +121,16 @@
         style="width: 100%; height: 200px; background: transparent;"
       ></div>
     </div>
+
+    <!-- Bottom Viewport -->
+    <div class="viewport-container bottom">
+      <h3>Bottom Viewport</h3>
+      <div
+        bind:this={bottomViewportRef}
+        class="bevy-viewport bottom-viewport"
+        style="width: 100%; height: 150px; background: transparent;"
+      ></div>
+    </div>
   </div>
 
   <div class="info">
@@ -125,7 +140,9 @@
       <li>The main viewport shows a rotating cube from the front</li>
       <li>The PIP (Picture-in-Picture) viewport shows a side view</li>
       <li>The sidebar viewport shows an alternative angle</li>
+      <li>The bottom viewport shows a top-down view</li>
       <li>Resize the window to see viewports automatically adjust</li>
+      <li>This demo supports <strong>dynamic viewport count</strong> - add more anytime!</li>
     </ul>
   </div>
 </main>
@@ -199,7 +216,7 @@
   .viewport-grid {
     display: grid;
     grid-template-columns: 1fr 220px;
-    grid-template-rows: auto auto;
+    grid-template-rows: auto auto auto;
     gap: 20px;
     margin-bottom: 20px;
   }
@@ -217,6 +234,11 @@
   .viewport-container.sidebar {
     grid-column: 2;
     grid-row: 2;
+  }
+
+  .viewport-container.bottom {
+    grid-column: 1 / 3;
+    grid-row: 3;
   }
 
   .viewport-container h3 {

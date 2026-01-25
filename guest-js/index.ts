@@ -192,23 +192,19 @@ export class BevyViewportManager {
   private unlistenResize: (() => void) | null = null;
   private scrollHandler: (() => void) | null = null;
 
-  // Optimization: cache previous viewport configs for diff detection
+  // Cache previous viewport configs for diff detection
   private previousConfigs = new Map<string, ViewportConfig>();
   // Throttle control
   private updateScheduled: boolean = false;
   private updateRafId: number | null = null;
   // Minimum change threshold (in normalized coordinates) to trigger an update
-  private updateThreshold: number;
+  private readonly updateThreshold: number;
   // Use batch updates for better performance
-  private useBatchUpdates: boolean;
-  // Track if window size changed (forces full update)
-  private lastWindowSize = { width: 0, height: 0 };
+  private readonly useBatchUpdates: boolean;
 
   constructor(options?: { updateThreshold?: number; useBatchUpdates?: boolean }) {
     this.updateThreshold = options?.updateThreshold ?? 0.001; // 0.1% minimum change
     this.useBatchUpdates = options?.useBatchUpdates ?? true;
-    // Initialize with current window size
-    this.lastWindowSize = { width: window.innerWidth, height: window.innerHeight };
   }
 
   /**
@@ -245,12 +241,7 @@ export class BevyViewportManager {
     const tauriWindow = getCurrentWindow();
     this.unlistenResize = await tauriWindow.onResized(async () => {
       await syncWindowSize();
-      // Check if window size actually changed
-      const newSize = { width: window.innerWidth, height: window.innerHeight };
-      const sizeChanged = newSize.width !== this.lastWindowSize.width || newSize.height !== this.lastWindowSize.height;
-      this.lastWindowSize = newSize;
-      // Force update if window size changed (bypass diff detection)
-      this.scheduleUpdate(sizeChanged);
+      this.scheduleUpdate();
     });
 
     // Start the render loop
@@ -293,9 +284,8 @@ export class BevyViewportManager {
   /**
    * Schedule a batched update (throttled).
    * Multiple calls within the same frame will result in only one update.
-   * @param force - If true, bypass diff detection and update all viewports
    */
-  private scheduleUpdate(force: boolean = false): void {
+  private scheduleUpdate(): void {
     if (this.updateScheduled) {
       return; // Already scheduled
     }
@@ -306,7 +296,7 @@ export class BevyViewportManager {
     }
 
     this.updateRafId = requestAnimationFrame(() => {
-      this.updateAllViewports(force);
+      this.updateAllViewports();
       this.updateScheduled = false;
       this.updateRafId = null;
     });
@@ -315,11 +305,10 @@ export class BevyViewportManager {
   /**
    * Update all registered viewports.
    * Uses batch update when enabled for better performance.
-   * @param force - If true, bypass diff detection and update all viewports
    */
-  updateAllViewports(force: boolean = false): void {
+  updateAllViewports(): void {
     if (this.useBatchUpdates) {
-      this.updateAllViewportsBatch(force);
+      this.updateAllViewportsBatch();
     } else {
       for (const id of this.viewports.keys()) {
         this.updateViewport(id);
@@ -330,43 +319,21 @@ export class BevyViewportManager {
   /**
    * Batch update all viewports in a single IPC call.
    * More efficient when updating multiple viewports.
-   * @param force - If true, bypass diff detection and update all viewports
    */
-  private updateAllViewportsBatch(force: boolean = false): void {
+  private updateAllViewportsBatch(): void {
     const configs: ViewportConfig[] = [];
-
-    console.log(`[BevyViewportManager] updateAllViewportsBatch called, force=${force}, registered viewports: ${Array.from(this.viewports.keys())}`);
 
     for (const id of this.viewports.keys()) {
       const config = this.calculateViewportConfig(id);
-      console.log(`[BevyViewportManager] ${id} config:`, config);
-
       if (config) {
-        // Check if we have a previous config for this viewport
         const previous = this.previousConfigs.get(id);
-        console.log(`[BevyViewportManager] ${id} previous:`, previous);
-
-        // Force update or check if changed
-        if (force || !previous) {
-          // Force mode or first time - always include
+        // First time or changed significantly
+        if (!previous || this.configDiffers(config, previous)) {
           configs.push(config);
           this.previousConfigs.set(id, config);
-          if (force) console.log(`[BevyViewportManager] Force update ${id}:`, config);
-        } else if (this.configDiffers(config, previous)) {
-          // Changed significantly
-          configs.push(config);
-          this.previousConfigs.set(id, config);
-          console.log(`[BevyViewportManager] Config changed ${id}:`, {
-            old: previous,
-            new: config
-          });
-        } else {
-          console.log(`[BevyViewportManager] ${id} skipped - no significant change`);
         }
       }
     }
-
-    console.log(`[BevyViewportManager] Batch update: ${configs.length} viewports out of ${this.viewports.size}`);
 
     // Send all updates in a single IPC call
     if (configs.length > 0) {
