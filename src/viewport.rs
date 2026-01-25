@@ -137,12 +137,8 @@ pub fn update_viewport(
             .filter_map(|(_, viewport_id)| {
                 registry.get(&viewport_id.0).and_then(|data| {
                     let d = data.lock().unwrap();
-                    // Skip viewports with zero or negative dimensions (hidden/off-screen)
-                    if d.width <= 0.0 || d.height <= 0.0 {
-                        None
-                    } else {
-                        Some((viewport_id.0.clone(), (d.x, d.y, d.width, d.height)))
-                    }
+                    // Include all viewports, even zero-sized ones (we'll handle them below)
+                    Some((viewport_id.0.clone(), (d.x, d.y, d.width, d.height)))
                 })
             })
             .collect()
@@ -154,16 +150,23 @@ pub fn update_viewport(
             .iter()
             .find(|(id, _)| id == &viewport_id.0)
         {
+            // Check if viewport has valid dimensions
+            if *width <= 0.0 || *height <= 0.0 {
+                // Deactivate the camera instead of setting viewport to None
+                // (None would cause it to render to the entire window)
+                camera.is_active = false;
+                continue;
+            }
+
             // Clamp viewport to window bounds to prevent Scissor Rect errors
             let x_clamped = x.clamp(0.0, 1.0);
             let y_clamped = y.clamp(0.0, 1.0);
             let width_clamped = width.clamp(0.0, 1.0 - x_clamped);
             let height_clamped = height.clamp(0.0, 1.0 - y_clamped);
 
-            // Skip if viewport is too small or invalid
+            // Skip if viewport is too small or invalid after clamping
             if width_clamped <= 0.0 || height_clamped <= 0.0 {
-                // Hide the camera by setting viewport to None
-                camera.viewport = None;
+                camera.is_active = false;
                 continue;
             }
 
@@ -195,9 +198,10 @@ pub fn update_viewport(
                 physical_size: safe_size,
                 ..default()
             });
+            camera.is_active = true;
         } else {
-            // Viewport data not found or has zero size - hide the camera
-            camera.viewport = None;
+            // Viewport data not found - deactivate the camera
+            camera.is_active = false;
         }
     }
 }
