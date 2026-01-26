@@ -7,23 +7,41 @@ use serde::{Deserialize, Serialize};
 /// Configuration for a camera viewport.
 ///
 /// Uses normalized coordinates (0-1) relative to the window.
+/// Supports clipping information for proper viewport truncation when DOM elements
+/// are partially outside the window bounds.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ViewportConfig {
     /// Unique identifier for this viewport.
     pub id: String,
-    /// X position in normalized coordinates (0-1).
+    /// X position of the visible area in normalized coordinates (0-1).
     pub x: f32,
-    /// Y position in normalized coordinates (0-1).
+    /// Y position of the visible area in normalized coordinates (0-1).
     pub y: f32,
-    /// Width in normalized coordinates (0-1).
+    /// Width of the visible area in normalized coordinates (0-1).
     pub width: f32,
-    /// Height in normalized coordinates (0-1).
+    /// Height of the visible area in normalized coordinates (0-1).
     pub height: f32,
+    /// Original width of the element before clipping (normalized 0-1).
+    /// If not provided, defaults to `width` (no clipping).
+    #[serde(default)]
+    pub original_width: Option<f32>,
+    /// Original height of the element before clipping (normalized 0-1).
+    /// If not provided, defaults to `height` (no clipping).
+    #[serde(default)]
+    pub original_height: Option<f32>,
+    /// Horizontal clip offset - how much of the left side is clipped (normalized 0-1 relative to original size).
+    /// 0 means no left clipping, 0.5 means the left half is clipped.
+    #[serde(default)]
+    pub clip_offset_x: Option<f32>,
+    /// Vertical clip offset - how much of the top side is clipped (normalized 0-1 relative to original size).
+    /// 0 means no top clipping, 0.5 means the top half is clipped.
+    #[serde(default)]
+    pub clip_offset_y: Option<f32>,
 }
 
 impl ViewportConfig {
-    /// Create a new viewport config.
+    /// Create a new viewport config (without clipping).
     pub fn new(id: String, x: f32, y: f32, width: f32, height: f32) -> Self {
         Self {
             id,
@@ -31,7 +49,61 @@ impl ViewportConfig {
             y,
             width,
             height,
+            original_width: None,
+            original_height: None,
+            clip_offset_x: None,
+            clip_offset_y: None,
         }
+    }
+
+    /// Create a new viewport config with clipping information.
+    pub fn with_clipping(
+        id: String,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        original_width: f32,
+        original_height: f32,
+        clip_offset_x: f32,
+        clip_offset_y: f32,
+    ) -> Self {
+        Self {
+            id,
+            x,
+            y,
+            width,
+            height,
+            original_width: Some(original_width),
+            original_height: Some(original_height),
+            clip_offset_x: Some(clip_offset_x),
+            clip_offset_y: Some(clip_offset_y),
+        }
+    }
+
+    /// Get the original width (or visible width if not clipped).
+    pub fn get_original_width(&self) -> f32 {
+        self.original_width.unwrap_or(self.width)
+    }
+
+    /// Get the original height (or visible height if not clipped).
+    pub fn get_original_height(&self) -> f32 {
+        self.original_height.unwrap_or(self.height)
+    }
+
+    /// Get the horizontal clip offset (0 if not clipped).
+    pub fn get_clip_offset_x(&self) -> f32 {
+        self.clip_offset_x.unwrap_or(0.0)
+    }
+
+    /// Get the vertical clip offset (0 if not clipped).
+    pub fn get_clip_offset_y(&self) -> f32 {
+        self.clip_offset_y.unwrap_or(0.0)
+    }
+
+    /// Check if this viewport is clipped.
+    pub fn is_clipped(&self) -> bool {
+        self.original_width.is_some() || self.original_height.is_some()
     }
 }
 

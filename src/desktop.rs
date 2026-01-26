@@ -108,9 +108,37 @@ impl<R: Runtime> Bevy<R> {
         Ok(())
     }
 
-    /// Set viewport configuration.
+    /// Set viewport configuration (without clipping - for backward compatibility).
     pub fn set_viewport(&self, id: String, x: f32, y: f32, width: f32, height: f32) -> Result<()> {
         self.viewport_registry.set_viewport(&id, x, y, width, height);
+        Ok(())
+    }
+
+    /// Set viewport configuration with clipping information.
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_viewport_with_clipping(
+        &self,
+        id: String,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        original_width: f32,
+        original_height: f32,
+        clip_offset_x: f32,
+        clip_offset_y: f32,
+    ) -> Result<()> {
+        self.viewport_registry.set_viewport_with_clipping(
+            &id,
+            x,
+            y,
+            width,
+            height,
+            original_width,
+            original_height,
+            clip_offset_x,
+            clip_offset_y,
+        );
         Ok(())
     }
 

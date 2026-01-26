@@ -41,7 +41,7 @@ mod interactive_scene;
 
 // Re-export key types for users
 pub use bevy_runtime::BevyRuntime;
-pub use viewport::{EditorCamera, SharedViewportRegistry, ViewportData, ViewportId, ViewportRegistry, update_viewport};
+pub use viewport::{EditorCamera, SharedViewportRegistry, ViewportData, ViewportId, ViewportRegistry, ViewportClipData, ViewportClipRegistry, update_viewport};
 pub use viewport_input::{
     ViewportInputPlugin, ViewportInputState, ViewportMouseEvent, ViewportKeyboardEvent,
     ViewportMouseButton, MouseEventType, viewport_to_world_ray, point_in_viewport, window_to_viewport_coords

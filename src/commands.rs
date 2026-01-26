@@ -55,17 +55,34 @@ pub(crate) async fn is_bevy_ready<R: Runtime>(app: AppHandle<R>) -> Result<bool>
 }
 
 /// Update camera viewport for a specific viewport ID.
+/// Supports optional clipping information for proper viewport truncation.
 #[command]
 pub(crate) async fn set_viewport<R: Runtime>(
     app: AppHandle<R>,
     config: ViewportConfig,
 ) -> Result<()> {
-    app.bevy()
-        .set_viewport(config.id, config.x, config.y, config.width, config.height)
+    // Check if clipping info is provided
+    if config.is_clipped() {
+        app.bevy().set_viewport_with_clipping(
+            config.id.clone(),
+            config.x,
+            config.y,
+            config.width,
+            config.height,
+            config.get_original_width(),
+            config.get_original_height(),
+            config.get_clip_offset_x(),
+            config.get_clip_offset_y(),
+        )
+    } else {
+        app.bevy()
+            .set_viewport(config.id, config.x, config.y, config.width, config.height)
+    }
 }
 
 /// Batch update multiple viewports in a single IPC call.
 /// This is more efficient than calling set_viewport multiple times.
+/// Supports optional clipping information for proper viewport truncation.
 #[command]
 pub(crate) async fn set_viewports_batch<R: Runtime>(
     app: AppHandle<R>,
@@ -73,7 +90,21 @@ pub(crate) async fn set_viewports_batch<R: Runtime>(
 ) -> Result<()> {
     let bevy = app.bevy();
     for config in batch.viewports {
-        bevy.set_viewport(config.id, config.x, config.y, config.width, config.height)?;
+        if config.is_clipped() {
+            bevy.set_viewport_with_clipping(
+                config.id.clone(),
+                config.x,
+                config.y,
+                config.width,
+                config.height,
+                config.get_original_width(),
+                config.get_original_height(),
+                config.get_clip_offset_x(),
+                config.get_clip_offset_y(),
+            )?;
+        } else {
+            bevy.set_viewport(config.id, config.x, config.y, config.width, config.height)?;
+        }
     }
     Ok(())
 }
@@ -96,15 +127,13 @@ pub(crate) async fn inject_keyboard_viewport<R: Runtime>(
     pressed: bool,
     viewport_id: String,
 ) -> Result<()> {
-    app.bevy().inject_keyboard_viewport(&key, pressed, &viewport_id)
+    app.bevy()
+        .inject_keyboard_viewport(&key, pressed, &viewport_id)
 }
 
 /// Inject mouse input into Bevy from the frontend.
 #[command]
-pub(crate) async fn inject_mouse<R: Runtime>(
-    app: AppHandle<R>,
-    input: MouseInput,
-) -> Result<()> {
+pub(crate) async fn inject_mouse<R: Runtime>(app: AppHandle<R>, input: MouseInput) -> Result<()> {
     app.bevy().inject_mouse(input)
 }
 
@@ -150,7 +179,10 @@ pub(crate) async fn sync_window_size<R: Runtime>(
                 width, height,
             )));
         if let Err(e) = tx.lock().unwrap().send(result) {
-            eprintln!("[BEVY ERROR] Failed to send sync_window_size result: {:?}", e);
+            eprintln!(
+                "[BEVY ERROR] Failed to send sync_window_size result: {:?}",
+                e
+            );
         }
     })
     .map_err(|e| crate::Error::Bevy(format!("Failed to run on main thread: {:?}", e)))?;

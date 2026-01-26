@@ -12,7 +12,7 @@ use std::sync::Arc;
 use tauri::Runtime;
 
 use crate::models::MouseInput;
-use crate::viewport::SharedViewportRegistry;
+use crate::viewport::{SharedViewportRegistry, ViewportClipRegistry};
 use crate::viewport_input::{
     ViewportInputPlugin, ViewportMouseEvent, ViewportKeyboardEvent, ViewportMouseButton,
     MouseEventType, ViewportInputState,
@@ -50,6 +50,7 @@ impl BevyRuntime {
         app.insert_resource(ClearColor(Color::srgb(0.1, 0.1, 0.15)));
         app.insert_resource(SharedViewportRegistry(viewport_registry));
         app.insert_resource(CameraConfigRegistry::default());
+        app.insert_resource(ViewportClipRegistry::default());
 
         // Insert the Tauri window as a NonSend resource (important!)
         app.insert_non_send_resource(window);

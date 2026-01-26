@@ -17,18 +17,30 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
  * Uses normalized coordinates (0-1) relative to the window.
  * For example, a viewport covering the entire window would be:
  * `{ id: "main", x: 0, y: 0, width: 1, height: 1 }`
+ *
+ * Supports clipping information for proper viewport truncation when DOM elements
+ * are partially outside the window bounds. When clipped, the viewport will
+ * render the original scene content but only display the visible portion.
  */
 export interface ViewportConfig {
   /** Unique identifier for this viewport */
   id: string;
-  /** X position in normalized coordinates (0-1) */
+  /** X position of the visible area in normalized coordinates (0-1) */
   x: number;
-  /** Y position in normalized coordinates (0-1) */
+  /** Y position of the visible area in normalized coordinates (0-1) */
   y: number;
-  /** Width in normalized coordinates (0-1) */
+  /** Width of the visible area in normalized coordinates (0-1) */
   width: number;
-  /** Height in normalized coordinates (0-1) */
+  /** Height of the visible area in normalized coordinates (0-1) */
   height: number;
+  /** Original width of the element before clipping (normalized 0-1). Optional - if not provided, no clipping is applied. */
+  originalWidth?: number;
+  /** Original height of the element before clipping (normalized 0-1). Optional - if not provided, no clipping is applied. */
+  originalHeight?: number;
+  /** Horizontal clip offset - portion of left side clipped (0-1 relative to original size). */
+  clipOffsetX?: number;
+  /** Vertical clip offset - portion of top side clipped (0-1 relative to original size). */
+  clipOffsetY?: number;
 }
 
 /**
@@ -510,6 +522,10 @@ export class BevyViewportManager {
   /**
    * Calculate viewport configuration for a single viewport.
    * Returns the config or null if viewport is not visible.
+   *
+   * When the element is partially outside the window (clipped), this function
+   * calculates both the visible area and the clipping information so that
+   * Bevy can render the scene correctly without scaling - only clipping.
    */
   private calculateViewportConfig(id: string): ViewportConfig | null {
     const element = this.viewports.get(id);
@@ -548,12 +564,47 @@ export class BevyViewportManager {
     const visibleWidth = visibleRight - visibleLeft;
     const visibleHeight = visibleBottom - visibleTop;
 
-    // Convert to normalized coordinates
+    // Convert visible area to normalized coordinates
     const x = visibleLeft / windowWidth;
     const y = visibleTop / windowHeight;
     const width = visibleWidth / windowWidth;
     const height = visibleHeight / windowHeight;
 
+    // Calculate original element size in normalized coordinates
+    const originalWidth = rect.width / windowWidth;
+    const originalHeight = rect.height / windowHeight;
+
+    // Check if the element is clipped (partially outside window)
+    const isClipped =
+      rect.left < 0 ||
+      rect.top < 0 ||
+      rect.right > windowWidth ||
+      rect.bottom > windowHeight;
+
+    if (isClipped) {
+      // Calculate clip offsets - how much of the element is cut off from each side
+      // These are in normalized coordinates relative to the original element size (0-1)
+      const leftClipped = Math.max(0, -rect.left);
+      const topClipped = Math.max(0, -rect.top);
+
+      // Convert to normalized (0-1) relative to original element size
+      const clipOffsetX = rect.width > 0 ? leftClipped / rect.width : 0;
+      const clipOffsetY = rect.height > 0 ? topClipped / rect.height : 0;
+
+      return {
+        id,
+        x,
+        y,
+        width,
+        height,
+        originalWidth,
+        originalHeight,
+        clipOffsetX,
+        clipOffsetY,
+      };
+    }
+
+    // No clipping - return simple config without clipping info
     return { id, x, y, width, height };
   }
 
@@ -746,12 +797,32 @@ export class BevyMouseInputManager {
     // Remove existing listeners if any
     this.detachViewportMouseListeners(viewportId);
 
-    // Helper to calculate normalized position within viewport
+    // Helper to calculate normalized position within the VISIBLE part of the viewport.
+    // When the element is clipped (partially outside the window), we need to calculate
+    // the position relative to the visible area, not the full element bounds.
+    // This ensures coordinates are consistent with the viewport data sent to Bevy.
     const getNormalizedPosition = (event: MouseEvent): { x: number; y: number } => {
       const rect = element.getBoundingClientRect();
+      const windowWidth = window.innerWidth;
+      const windowHeight = window.innerHeight;
+
+      // Calculate visible bounds (clipped to window)
+      const visibleLeft = Math.max(0, rect.left);
+      const visibleTop = Math.max(0, rect.top);
+      const visibleRight = Math.min(windowWidth, rect.right);
+      const visibleBottom = Math.min(windowHeight, rect.bottom);
+      const visibleWidth = visibleRight - visibleLeft;
+      const visibleHeight = visibleBottom - visibleTop;
+
+      // If visible area has no size, return center
+      if (visibleWidth <= 0 || visibleHeight <= 0) {
+        return { x: 0.5, y: 0.5 };
+      }
+
+      // Calculate position relative to visible area
       return {
-        x: (event.clientX - rect.left) / rect.width,
-        y: (event.clientY - rect.top) / rect.height,
+        x: (event.clientX - visibleLeft) / visibleWidth,
+        y: (event.clientY - visibleTop) / visibleHeight,
       };
     };
 
