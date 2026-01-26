@@ -331,6 +331,30 @@
           "markdownDescription": "Denies the inject_keyboard command without any pre-configured scope."
         },
         {
+          "description": "Enables the inject_keyboard_viewport command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-inject-keyboard-viewport",
+          "markdownDescription": "Enables the inject_keyboard_viewport command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the inject_keyboard_viewport command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-inject-keyboard-viewport",
+          "markdownDescription": "Denies the inject_keyboard_viewport command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the inject_mouse command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-inject-mouse",
+          "markdownDescription": "Enables the inject_mouse command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the inject_mouse command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-inject-mouse",
+          "markdownDescription": "Denies the inject_mouse command without any pre-configured scope."
+        },
+        {
           "description": "Enables the is_bevy_ready command without any pre-configured scope.",
           "type": "string",
           "const": "allow-is-bevy-ready",
@@ -427,10 +451,10 @@
           "markdownDescription": "Denies the update_frame command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the Bevy plugin\n#### This default permission set includes:\n\n- `allow-update-frame`\n- `allow-is-bevy-ready`\n- `allow-init-bevy`\n- `allow-set-viewport`\n- `allow-set-viewports-batch`\n- `allow-inject-keyboard`\n- `allow-get-viewport-count`\n- `allow-list-viewports`\n- `allow-remove-viewport`\n- `allow-sync-window-size`\n- `allow-ping`",
+          "description": "Default permissions for the Bevy plugin\n#### This default permission set includes:\n\n- `allow-update-frame`\n- `allow-is-bevy-ready`\n- `allow-init-bevy`\n- `allow-set-viewport`\n- `allow-set-viewports-batch`\n- `allow-inject-keyboard`\n- `allow-inject-keyboard-viewport`\n- `allow-inject-mouse`\n- `allow-get-viewport-count`\n- `allow-list-viewports`\n- `allow-remove-viewport`\n- `allow-sync-window-size`\n- `allow-ping`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the Bevy plugin\n#### This default permission set includes:\n\n- `allow-update-frame`\n- `allow-is-bevy-ready`\n- `allow-init-bevy`\n- `allow-set-viewport`\n- `allow-set-viewports-batch`\n- `allow-inject-keyboard`\n- `allow-get-viewport-count`\n- `allow-list-viewports`\n- `allow-remove-viewport`\n- `allow-sync-window-size`\n- `allow-ping`"
+          "markdownDescription": "Default permissions for the Bevy plugin\n#### This default permission set includes:\n\n- `allow-update-frame`\n- `allow-is-bevy-ready`\n- `allow-init-bevy`\n- `allow-set-viewport`\n- `allow-set-viewports-batch`\n- `allow-inject-keyboard`\n- `allow-inject-keyboard-viewport`\n- `allow-inject-mouse`\n- `allow-get-viewport-count`\n- `allow-list-viewports`\n- `allow-remove-viewport`\n- `allow-sync-window-size`\n- `allow-ping`"
         }
       ]
     }

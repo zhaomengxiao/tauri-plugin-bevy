@@ -162,11 +162,6 @@ pub fn auto_create_cameras(
     for id in needs_camera {
         let config = config_registry.get(&id).cloned().unwrap_or_default();
 
-        eprintln!(
-            "[BEVY DEBUG] Auto-creating camera for viewport '{}': pos={:?}, look_at={:?}",
-            id, config.position, config.look_at
-        );
-
         // Use config's order if specified, otherwise use next auto-incremented order
         let render_order = if config.order > 0 {
             config.order
@@ -199,6 +194,7 @@ pub fn auto_create_cameras(
 /// System that optionally removes cameras when their viewport is unregistered.
 ///
 /// This is disabled by default. To enable, add this system to the app.
+#[allow(dead_code)]
 pub fn auto_remove_cameras(
     mut commands: Commands,
     viewport_registry: Res<SharedViewportRegistry>,
@@ -213,10 +209,6 @@ pub fn auto_remove_cameras(
     // Remove cameras whose viewport IDs are no longer registered
     for (entity, viewport_id) in cameras.iter() {
         if !registered_ids.contains(&viewport_id.0) {
-            eprintln!(
-                "[BEVY DEBUG] Auto-removing camera for viewport '{}'",
-                viewport_id.0
-            );
             commands.entity(entity).despawn();
         }
     }

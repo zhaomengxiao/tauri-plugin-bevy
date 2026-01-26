@@ -88,6 +88,26 @@ pub(crate) async fn inject_keyboard<R: Runtime>(
     app.bevy().inject_keyboard(&key, pressed)
 }
 
+/// Inject keyboard input into Bevy for a specific viewport.
+#[command]
+pub(crate) async fn inject_keyboard_viewport<R: Runtime>(
+    app: AppHandle<R>,
+    key: String,
+    pressed: bool,
+    viewport_id: String,
+) -> Result<()> {
+    app.bevy().inject_keyboard_viewport(&key, pressed, &viewport_id)
+}
+
+/// Inject mouse input into Bevy from the frontend.
+#[command]
+pub(crate) async fn inject_mouse<R: Runtime>(
+    app: AppHandle<R>,
+    input: MouseInput,
+) -> Result<()> {
+    app.bevy().inject_mouse(input)
+}
+
 /// Get the number of registered viewports.
 #[command]
 pub(crate) async fn get_viewport_count<R: Runtime>(app: AppHandle<R>) -> Result<usize> {

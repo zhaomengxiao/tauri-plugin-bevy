@@ -124,6 +124,26 @@ impl<R: Runtime> Bevy<R> {
         }
     }
 
+    /// Inject keyboard input for a specific viewport.
+    pub fn inject_keyboard_viewport(&self, key: &str, pressed: bool, viewport_id: &str) -> Result<()> {
+        if let Some(runtime) = self.runtime.lock().unwrap().as_mut() {
+            runtime.inject_keyboard_viewport(key, pressed, viewport_id);
+            Ok(())
+        } else {
+            Err(crate::Error::BevyNotReady)
+        }
+    }
+
+    /// Inject mouse input for a specific viewport.
+    pub fn inject_mouse(&self, input: crate::models::MouseInput) -> Result<()> {
+        if let Some(runtime) = self.runtime.lock().unwrap().as_mut() {
+            runtime.inject_mouse(input);
+            Ok(())
+        } else {
+            Err(crate::Error::BevyNotReady)
+        }
+    }
+
     /// Get the target frame duration.
     pub fn target_frame_duration(&self) -> Duration {
         Duration::from_secs_f64(1.0 / self.options.target_fps as f64)

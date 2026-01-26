@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-inject-mouse"
+description = "Enables the inject_mouse command without any pre-configured scope."
+commands.allow = ["inject_mouse"]
+
+[[permission]]
+identifier = "deny-inject-mouse"
+description = "Denies the inject_mouse command without any pre-configured scope."
+commands.deny = ["inject_mouse"]

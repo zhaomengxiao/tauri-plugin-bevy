@@ -10,6 +10,8 @@ Default permissions for the Bevy plugin
 - `allow-set-viewport`
 - `allow-set-viewports-batch`
 - `allow-inject-keyboard`
+- `allow-inject-keyboard-viewport`
+- `allow-inject-mouse`
 - `allow-get-viewport-count`
 - `allow-list-viewports`
 - `allow-remove-viewport`
@@ -99,6 +101,58 @@ Enables the inject_keyboard command without any pre-configured scope.
 <td>
 
 Denies the inject_keyboard command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`bevy:allow-inject-keyboard-viewport`
+
+</td>
+<td>
+
+Enables the inject_keyboard_viewport command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`bevy:deny-inject-keyboard-viewport`
+
+</td>
+<td>
+
+Denies the inject_keyboard_viewport command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`bevy:allow-inject-mouse`
+
+</td>
+<td>
+
+Enables the inject_mouse command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`bevy:deny-inject-mouse`
+
+</td>
+<td>
+
+Denies the inject_mouse command without any pre-configured scope.
 
 </td>
 </tr>

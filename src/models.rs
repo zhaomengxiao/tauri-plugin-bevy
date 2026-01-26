@@ -76,12 +76,28 @@ pub struct KeyboardInput {
     pub key: String,
     /// Whether the key is pressed (true) or released (false).
     pub pressed: bool,
+    /// Optional viewport ID for viewport-specific keyboard input.
+    #[serde(default)]
+    pub viewport_id: Option<String>,
 }
 
 impl KeyboardInput {
     /// Create a new keyboard input.
     pub fn new(key: String, pressed: bool) -> Self {
-        Self { key, pressed }
+        Self {
+            key,
+            pressed,
+            viewport_id: None,
+        }
+    }
+
+    /// Create a new keyboard input with viewport ID.
+    pub fn with_viewport(key: String, pressed: bool, viewport_id: String) -> Self {
+        Self {
+            key,
+            pressed,
+            viewport_id: Some(viewport_id),
+        }
     }
 }
 
@@ -99,6 +115,54 @@ pub struct MouseInput {
     pub button: Option<String>,
     /// Whether the button is pressed (true) or released (false).
     pub pressed: bool,
+    /// The type of mouse event.
+    #[serde(default)]
+    pub event_type: String,
+}
+
+impl MouseInput {
+    /// Create a new mouse input.
+    pub fn new(
+        viewport_id: Option<String>,
+        x: f32,
+        y: f32,
+        button: Option<String>,
+        pressed: bool,
+        event_type: &str,
+    ) -> Self {
+        Self {
+            viewport_id,
+            x,
+            y,
+            button,
+            pressed,
+            event_type: event_type.to_string(),
+        }
+    }
+
+    /// Create a mouse move event.
+    pub fn move_event(viewport_id: Option<String>, x: f32, y: f32) -> Self {
+        Self {
+            viewport_id,
+            x,
+            y,
+            button: None,
+            pressed: false,
+            event_type: "move".to_string(),
+        }
+    }
+
+    /// Create a mouse button event.
+    pub fn button_event(viewport_id: Option<String>, x: f32, y: f32, button: &str, pressed: bool) -> Self {
+        Self {
+            viewport_id,
+            x,
+            y,
+            button: Some(button.to_string()),
+            pressed,
+            event_type: "button".to_string(),
+        }
+    }
 }
 
 // === Bevy Options ===

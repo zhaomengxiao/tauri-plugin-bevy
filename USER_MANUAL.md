@@ -124,6 +124,9 @@ bevy.viewports.registerViewport('main', canvasElement)
 
 // 启用键盘输入
 bevy.input.attachKeyboardListeners()
+
+// 启用鼠标输入（每个视口都需要）⭐ NEW
+bevy.mouseInput.attachViewportMouseListeners('main', canvasElement)
 ```
 
 ### ⚠️ 关键：透明度配置
@@ -216,7 +219,18 @@ fn main() {
 
     // 注册视口
     bevy.viewports.registerViewport('main', canvasRef)
+
+    // 启用鼠标交互（hover、click、drag）⭐ IMPORTANT
+    bevy.mouseInput.attachViewportMouseListeners('main', canvasRef)
   })
+
+  // 清理时移除监听器
+  $: if (bevy) {
+    return () => {
+      bevy.mouseInput.detachAll()
+      bevy.viewports.destroy()
+    }
+  }
 </script>
 
 <div bind:this={canvasRef} class="bevy-canvas"></div>
@@ -1828,6 +1842,190 @@ if (inputManager.isAttached) {
 
 ---
 
+### 高级 API - BevyMouseInputManager ⭐ NEW
+
+`BevyMouseInputManager` 类管理每个视口的鼠标输入，实现 hover、click 和 drag 交互。
+
+#### 构造函数
+
+```typescript
+constructor()
+```
+
+**示例**:
+```typescript
+import { BevyMouseInputManager } from 'tauri-plugin-bevy-api'
+
+const mouseManager = new BevyMouseInputManager()
+```
+
+---
+
+#### `attachViewportMouseListeners(id, element)`
+
+为指定视口元素附加鼠标事件监听器。
+
+**签名**:
+```typescript
+attachViewportMouseListeners(
+  id: string,
+  element: HTMLElement
+): void
+```
+
+**参数**:
+- `id: string` - 视口的唯一标识符
+- `element: HTMLElement` - 要监听鼠标事件的 DOM 元素
+
+**示例**:
+```typescript
+const mouseManager = new BevyMouseInputManager()
+
+// 为每个视口附加鼠标监听器
+mouseManager.attachViewportMouseListeners('main', mainViewportElement)
+mouseManager.attachViewportMouseListeners('pip', pipViewportElement)
+```
+
+**功能**:
+- 监听 `mousemove`、`mousedown`、`mouseup` 事件
+- 计算视口相对的归一化坐标 (0-1)
+- 将事件发送到 Bevy 的 picking 系统
+- 自动处理坐标转换
+
+**⚠️ 重要**: 每个视口都需要单独调用此方法！
+
+---
+
+#### `detachViewportMouseListeners(id)`
+
+移除指定视口的鼠标事件监听器。
+
+**签名**:
+```typescript
+detachViewportMouseListeners(id: string): void
+```
+
+**参数**:
+- `id: string` - 要移除监听器的视口 ID
+
+**示例**:
+```typescript
+mouseManager.detachViewportMouseListeners('main')
+```
+
+---
+
+#### `detachAll()`
+
+移除所有视口的鼠标事件监听器。
+
+**签名**:
+```typescript
+detachAll(): void
+```
+
+**示例**:
+```typescript
+// 组件卸载时清理
+onUnmount(() => {
+  mouseManager.detachAll()
+})
+```
+
+---
+
+#### 鼠标事件流程
+
+```
+┌─────────────────────────────────────────────────────────┐
+│                     Frontend (Browser)                  │
+│                                                          │
+│  ┌──────────────┐        ┌──────────────────────┐      │
+│  │ DOM Element  │───────→│ Mouse Event Listener │      │
+│  │ (viewport)   │        │ (calculate coords)    │      │
+│  └──────────────┘        └──────────┬───────────┘      │
+│                                      │                   │
+│                                      │ injectMouse()     │
+│                                      ↓                   │
+│                           ┌─────────────────────┐       │
+│                           │ Viewport-relative   │       │
+│                           │ coords (0-1)        │       │
+│                           └─────────────────────┘       │
+└────────────────────────────────────┼────────────────────┘
+                                     │ IPC Call
+                                     ↓
+┌─────────────────────────────────────────────────────────┐
+│                      Rust Backend                       │
+│                                                          │
+│  ┌──────────────────────────────────────────────────┐   │
+│  │ inject_mouse() - Convert coords                  │   │
+│  │ viewport-relative (0-1) → window-relative (0-1)  │   │
+│  └───────────────┬──────────────────────────────────┘   │
+│                  ↓                                       │
+│  ┌──────────────────────────────────────────────────┐   │
+│  │ ViewportInputState (Resource)                    │   │
+│  │ - mouse_position per viewport                    │   │
+│  │ - mouse_buttons state                            │   │
+│  │ - hovered_viewport                               │   │
+│  └───────────────┬──────────────────────────────────┘   │
+│                  ↓                                       │
+│  ┌──────────────────────────────────────────────────┐   │
+│  │ sync_mouse_to_picking (System)                   │   │
+│  │ - Send Move events with delta                    │   │
+│  │ - Send Press/Release events                      │   │
+│  └───────────────┬──────────────────────────────────┘   │
+│                  ↓                                       │
+│  ┌──────────────────────────────────────────────────┐   │
+│  │ Bevy Picking System                              │   │
+│  │ - Hover detection                                │   │
+│  │ - Click detection                                │   │
+│  │ - Drag detection                                 │   │
+│  └──────────────────────────────────────────────────┘   │
+└─────────────────────────────────────────────────────────┘
+```
+
+---
+
+#### 使用示例
+
+**多视口鼠标交互**:
+```svelte
+<script>
+  import { onMount, onDestroy } from 'svelte'
+  import { createBevyIntegration } from 'tauri-plugin-bevy-api'
+
+  let bevy = null
+  let mainViewport = null
+  let pipViewport = null
+
+  onMount(async () => {
+    bevy = await createBevyIntegration()
+
+    // 注册视口
+    bevy.viewports.registerViewport('main', mainViewport)
+    bevy.viewports.registerViewport('pip', pipViewport)
+
+    // 为每个视口附加鼠标监听器！
+    bevy.mouseInput.attachViewportMouseListeners('main', mainViewport)
+    bevy.mouseInput.attachViewportMouseListeners('pip', pipViewport)
+  })
+
+  onDestroy(() => {
+    if (bevy) {
+      bevy.mouseInput.detachAll()
+      bevy.viewports.destroy()
+    }
+  })
+</script>
+
+<div class="layout">
+  <div bind:this={mainViewport} class="viewport main"></div>
+  <div bind:this={pipViewport} class="viewport pip"></div>
+</div>
+```
+
+---
+
 ### 集成工厂 - createBevyIntegration
 
 推荐使用的工厂函数，创建完整的 Bevy 集成，包括视口和输入管理。
@@ -1844,13 +2042,15 @@ function createBevyIntegration(): Promise<BevyIntegration>
 interface BevyIntegration {
   viewports: BevyViewportManager;
   input: BevyInputManager;
+  mouseInput: BevyMouseInputManager;  // ⭐ NEW
   ready: boolean;
 }
 ```
 
 **字段**:
 - `viewports` - 视口管理器实例
-- `input` - 输入管理器实例
+- `input` - 键盘输入管理器实例
+- `mouseInput` - 鼠标输入管理器实例 ⭐ NEW
 - `ready` - Bevy 是否准备就绪
 
 ---
@@ -1989,8 +2189,11 @@ interface BevyIntegration {
   /** 视口管理器实例 */
   viewports: BevyViewportManager;
 
-  /** 输入管理器实例 */
+  /** 键盘输入管理器实例 */
   input: BevyInputManager;
+
+  /** 鼠标输入管理器实例 */ ⭐ NEW
+  mouseInput: BevyMouseInputManager;
 
   /** Bevy 是否准备就绪 */
   ready: boolean;

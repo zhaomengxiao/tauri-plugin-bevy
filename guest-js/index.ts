@@ -39,7 +39,32 @@ export interface KeyboardInput {
   key: string;
   /** Whether the key is pressed (true) or released (false) */
   pressed: boolean;
+  /** Optional viewport ID for viewport-specific keyboard input */
+  viewportId?: string;
 }
+
+/**
+ * Mouse input event for injecting into Bevy.
+ */
+export interface MouseInput {
+  /** Optional viewport ID for the mouse event */
+  viewportId?: string;
+  /** X position in normalized coordinates (0-1) */
+  x: number;
+  /** Y position in normalized coordinates (0-1) */
+  y: number;
+  /** Optional button identifier (e.g., "Left", "Right", "Middle") */
+  button?: string;
+  /** Whether the button is pressed (true) or released (false) */
+  pressed: boolean;
+  /** The type of mouse event ("move", "button", "wheel", "enter", "leave") */
+  eventType?: string;
+}
+
+/**
+ * Mouse event type enum.
+ */
+export type MouseEventType = 'move' | 'button' | 'wheel' | 'enter' | 'leave';
 
 /**
  * Options for configuring the Bevy plugin.
@@ -127,6 +152,31 @@ export async function setViewportsBatch(configs: ViewportConfig[]): Promise<void
  */
 export async function injectKeyboard(input: KeyboardInput): Promise<void> {
   await invoke('plugin:bevy|inject_keyboard', { key: input.key, pressed: input.pressed });
+}
+
+/**
+ * Inject keyboard input into Bevy for a specific viewport.
+ *
+ * This allows different viewports to receive different keyboard input,
+ * enabling per-viewport keyboard control.
+ *
+ * @param key - The key code
+ * @param pressed - Whether the key is pressed
+ * @param viewportId - The viewport ID to receive the keyboard event
+ * @returns Promise that resolves when input is injected
+ */
+export async function injectKeyboardViewport(key: string, pressed: boolean, viewportId: string): Promise<void> {
+  await invoke('plugin:bevy|inject_keyboard_viewport', { key, pressed, viewportId });
+}
+
+/**
+ * Inject mouse input into Bevy from the frontend.
+ *
+ * @param input - The mouse input to inject
+ * @returns Promise that resolves when input is injected
+ */
+export async function injectMouse(input: MouseInput): Promise<void> {
+  await invoke('plugin:bevy|inject_mouse', { input });
 }
 
 /**
@@ -628,6 +678,255 @@ export class BevyInputManager {
 
     return null;
   }
+
+  /**
+   * Attach viewport-specific keyboard event listeners.
+   * This sends keyboard events to a specific viewport instead of globally.
+   *
+   * @param viewportId - The viewport ID to send keyboard events to
+   * @param onKeyDown - Optional callback for key down events
+   * @param onKeyUp - Optional callback for key up events
+   */
+  attachViewportKeyboardListeners(
+    viewportId: string,
+    onKeyDown?: (event: KeyboardEvent) => void,
+    onKeyUp?: (event: KeyboardEvent) => void
+  ): void {
+    if (this.attached) return;
+
+    this.keyDownListener = (event: KeyboardEvent) => {
+      const key = this.convertKeyEvent(event);
+      if (key) {
+        injectKeyboardViewport(key, true, viewportId);
+      }
+      onKeyDown?.(event);
+    };
+
+    this.keyUpListener = (event: KeyboardEvent) => {
+      const key = this.convertKeyEvent(event);
+      if (key) {
+        injectKeyboardViewport(key, false, viewportId);
+      }
+      onKeyUp?.(event);
+    };
+
+    window.addEventListener('keydown', this.keyDownListener);
+    window.addEventListener('keyup', this.keyUpListener);
+    this.attached = true;
+  }
+}
+
+/**
+ * Manages mouse input forwarding to Bevy for specific viewports.
+ *
+ * Attaches event listeners to viewport DOM elements to capture mouse
+ * events and forward them to the Bevy engine with viewport coordinates.
+ */
+export class BevyMouseInputManager {
+  private viewportElements = new Map<string, HTMLElement>();
+  private mouseMoveListeners = new Map<string, (event: MouseEvent) => void>();
+  private mouseDownListeners = new Map<string, (event: MouseEvent) => void>();
+  private mouseUpListeners = new Map<string, (event: MouseEvent) => void>();
+  private mouseEnterListeners = new Map<string, (event: MouseEvent) => void>();
+  private mouseLeaveListeners = new Map<string, (event: MouseEvent) => void>();
+  private contextMenuListeners = new Map<string, (event: MouseEvent) => void>();
+
+  /**
+   * Attach mouse event listeners to a viewport element.
+   *
+   * @param viewportId - The viewport ID
+   * @param element - The DOM element to attach listeners to
+   * @param onMouseEvent - Optional callback for all mouse events
+   */
+  attachViewportMouseListeners(
+    viewportId: string,
+    element: HTMLElement,
+    onMouseEvent?: (event: MouseEvent, viewportId: string) => void
+  ): void {
+    // Remove existing listeners if any
+    this.detachViewportMouseListeners(viewportId);
+
+    // Helper to calculate normalized position within viewport
+    const getNormalizedPosition = (event: MouseEvent): { x: number; y: number } => {
+      const rect = element.getBoundingClientRect();
+      return {
+        x: (event.clientX - rect.left) / rect.width,
+        y: (event.clientY - rect.top) / rect.height,
+      };
+    };
+
+    // Mouse move
+    const mouseMoveListener = (event: MouseEvent) => {
+      const pos = getNormalizedPosition(event);
+      injectMouse({
+        viewportId,
+        x: pos.x,
+        y: pos.y,
+        eventType: 'move',
+        pressed: false,
+      });
+      onMouseEvent?.(event, viewportId);
+    };
+
+    // Mouse down
+    const mouseDownListener = (event: MouseEvent) => {
+      const pos = getNormalizedPosition(event);
+      const button = this.getMouseButton(event.button);
+      injectMouse({
+        viewportId,
+        x: pos.x,
+        y: pos.y,
+        button,
+        pressed: true,
+        eventType: 'button',
+      });
+      onMouseEvent?.(event, viewportId);
+    };
+
+    // Mouse up
+    const mouseUpListener = (event: MouseEvent) => {
+      const pos = getNormalizedPosition(event);
+      const button = this.getMouseButton(event.button);
+      injectMouse({
+        viewportId,
+        x: pos.x,
+        y: pos.y,
+        button,
+        pressed: false,
+        eventType: 'button',
+      });
+      onMouseEvent?.(event, viewportId);
+    };
+
+    // Mouse enter
+    const mouseEnterListener = (event: MouseEvent) => {
+      injectMouse({
+        viewportId,
+        x: 0,
+        y: 0,
+        eventType: 'enter',
+        pressed: false,
+      });
+      onMouseEvent?.(event, viewportId);
+    };
+
+    // Mouse leave
+    const mouseLeaveListener = (event: MouseEvent) => {
+      injectMouse({
+        viewportId,
+        x: 0,
+        y: 0,
+        eventType: 'leave',
+        pressed: false,
+      });
+      onMouseEvent?.(event, viewportId);
+    };
+
+    // Context menu (prevent default)
+    const contextMenuListener = (event: MouseEvent) => {
+      event.preventDefault();
+    };
+
+    // Store listeners and element reference
+    this.mouseMoveListeners.set(viewportId, mouseMoveListener);
+    this.mouseDownListeners.set(viewportId, mouseDownListener);
+    this.mouseUpListeners.set(viewportId, mouseUpListener);
+    this.mouseEnterListeners.set(viewportId, mouseEnterListener);
+    this.mouseLeaveListeners.set(viewportId, mouseLeaveListener);
+    this.contextMenuListeners.set(viewportId, contextMenuListener);
+    this.viewportElements.set(viewportId, element);
+
+    // Attach listeners to element
+    element.addEventListener('mousemove', mouseMoveListener);
+    element.addEventListener('mousedown', mouseDownListener);
+    element.addEventListener('mouseup', mouseUpListener);
+    element.addEventListener('mouseenter', mouseEnterListener);
+    element.addEventListener('mouseleave', mouseLeaveListener);
+    element.addEventListener('contextmenu', contextMenuListener);
+  }
+
+  /**
+   * Detach mouse event listeners from a viewport.
+   *
+   * @param viewportId - The viewport ID
+   */
+  detachViewportMouseListeners(viewportId: string): void {
+    const element = this.viewportElements.get(viewportId);
+    if (!element) return;
+
+    const mouseMoveListener = this.mouseMoveListeners.get(viewportId);
+    const mouseDownListener = this.mouseDownListeners.get(viewportId);
+    const mouseUpListener = this.mouseUpListeners.get(viewportId);
+    const mouseEnterListener = this.mouseEnterListeners.get(viewportId);
+    const mouseLeaveListener = this.mouseLeaveListeners.get(viewportId);
+    const contextMenuListener = this.contextMenuListeners.get(viewportId);
+
+    if (mouseMoveListener) {
+      element.removeEventListener('mousemove', mouseMoveListener);
+      this.mouseMoveListeners.delete(viewportId);
+    }
+    if (mouseDownListener) {
+      element.removeEventListener('mousedown', mouseDownListener);
+      this.mouseDownListeners.delete(viewportId);
+    }
+    if (mouseUpListener) {
+      element.removeEventListener('mouseup', mouseUpListener);
+      this.mouseUpListeners.delete(viewportId);
+    }
+    if (mouseEnterListener) {
+      element.removeEventListener('mouseenter', mouseEnterListener);
+      this.mouseEnterListeners.delete(viewportId);
+    }
+    if (mouseLeaveListener) {
+      element.removeEventListener('mouseleave', mouseLeaveListener);
+      this.mouseLeaveListeners.delete(viewportId);
+    }
+    if (contextMenuListener) {
+      element.removeEventListener('contextmenu', contextMenuListener);
+      this.contextMenuListeners.delete(viewportId);
+    }
+
+    this.viewportElements.delete(viewportId);
+  }
+
+  /**
+   * Detach all viewport mouse listeners.
+   */
+  detachAll(): void {
+    const viewportIds = Array.from(this.viewportElements.keys());
+    for (const viewportId of viewportIds) {
+      this.detachViewportMouseListeners(viewportId);
+    }
+  }
+
+  /**
+   * Check if a viewport has mouse listeners attached.
+   *
+   * @param viewportId - The viewport ID
+   */
+  hasViewportListeners(viewportId: string): boolean {
+    return this.viewportElements.has(viewportId);
+  }
+
+  /**
+   * Get all viewport IDs with mouse listeners.
+   */
+  get activeViewports(): string[] {
+    return Array.from(this.viewportElements.keys());
+  }
+
+  private getMouseButton(button: number): string | undefined {
+    switch (button) {
+      case 0:
+        return 'Left';
+      case 1:
+        return 'Middle';
+      case 2:
+        return 'Right';
+      default:
+        return undefined;
+    }
+  }
 }
 
 // ============================================================================
@@ -642,6 +941,8 @@ export interface BevyIntegration {
   viewports: BevyViewportManager;
   /** Input manager instance */
   input: BevyInputManager;
+  /** Mouse input manager instance */
+  mouseInput: BevyMouseInputManager;
   /** Whether Bevy is ready */
   ready: boolean;
 }
@@ -661,6 +962,9 @@ export interface BevyIntegration {
  * const canvas = document.getElementById('bevy-canvas');
  * bevy.viewports.registerViewport('main', canvas);
  *
+ * // Enable mouse input for the viewport
+ * bevy.mouseInput.attachViewportMouseListeners('main', canvas);
+ *
  * // Enable keyboard input
  * bevy.input.attachKeyboardListeners();
  *
@@ -668,6 +972,7 @@ export interface BevyIntegration {
  * onUnmount(() => {
  *   bevy.viewports.destroy();
  *   bevy.input.detachKeyboardListeners();
+ *   bevy.mouseInput.detachAll();
  * });
  * ```
  *
@@ -681,7 +986,8 @@ export async function createBevyIntegration(): Promise<BevyIntegration> {
   await viewports.init();
 
   const input = new BevyInputManager();
+  const mouseInput = new BevyMouseInputManager();
   const ready = viewports.isReady;
 
-  return { viewports, input, ready };
+  return { viewports, input, mouseInput, ready };
 }

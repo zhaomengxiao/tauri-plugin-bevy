@@ -5,6 +5,8 @@ const COMMANDS: &[&str] = &[
   "set_viewport",
   "set_viewports_batch",
   "inject_keyboard",
+  "inject_keyboard_viewport",
+  "inject_mouse",
   "get_viewport_count",
   "list_viewports",
   "remove_viewport",

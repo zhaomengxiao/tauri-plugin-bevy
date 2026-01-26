@@ -1,5 +1,5 @@
 <script>
-  import { onMount } from 'svelte'
+  import { onMount, onDestroy } from 'svelte'
   import {
     isBevyReady,
     initBevy,
@@ -24,31 +24,29 @@
   onMount(async () => {
     try {
       status = 'Creating Bevy integration...'
-      console.log('[App] Creating Bevy integration...')
 
       // Use the high-level API that handles everything
       bevy = await createBevyIntegration()
-      console.log('[App] Bevy integration created:', bevy)
 
       ready = bevy.ready
       status = ready ? 'Bevy is ready!' : 'Bevy initialized but not ready yet'
 
       // Register viewports after Bevy is ready
       if (mainViewportRef) {
-        console.log('[App] Registering main viewport')
         bevy.viewports.registerViewport('main', mainViewportRef)
+        bevy.mouseInput.attachViewportMouseListeners('main', mainViewportRef)
       }
       if (pipViewportRef) {
-        console.log('[App] Registering PIP viewport')
         bevy.viewports.registerViewport('pip', pipViewportRef)
+        bevy.mouseInput.attachViewportMouseListeners('pip', pipViewportRef)
       }
       if (sidebarViewportRef) {
-        console.log('[App] Registering sidebar viewport')
         bevy.viewports.registerViewport('sidebar', sidebarViewportRef)
+        bevy.mouseInput.attachViewportMouseListeners('sidebar', sidebarViewportRef)
       }
       if (bottomViewportRef) {
-        console.log('[App] Registering bottom viewport')
         bevy.viewports.registerViewport('bottom', bottomViewportRef)
+        bevy.mouseInput.attachViewportMouseListeners('bottom', bottomViewportRef)
       }
 
       // Update status
@@ -78,6 +76,14 @@
       viewportIds = ids
     })
   }
+
+  // Cleanup on component destroy
+  onDestroy(() => {
+    if (bevy) {
+      bevy.mouseInput.detachAll()
+      bevy.viewports.destroy()
+    }
+  })
 </script>
 
 <main class="container">

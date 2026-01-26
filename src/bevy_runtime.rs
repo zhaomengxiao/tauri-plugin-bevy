@@ -7,11 +7,18 @@ use bevy::render::settings::{RenderCreation, WgpuSettings};
 use bevy::render::RenderPlugin;
 use bevy::tasks::tick_global_task_pools_on_main_thread;
 use bevy::window::CompositeAlphaMode;
+use bevy::picking::mesh_picking::MeshPickingPlugin;
 use std::sync::Arc;
 use tauri::Runtime;
 
+use crate::models::MouseInput;
 use crate::viewport::SharedViewportRegistry;
+use crate::viewport_input::{
+    ViewportInputPlugin, ViewportMouseEvent, ViewportKeyboardEvent, ViewportMouseButton,
+    MouseEventType, ViewportInputState,
+};
 use crate::auto_camera::{CameraConfigRegistry, auto_create_cameras};
+use crate::interactive_scene::{setup_interactive_scene, rotate_shapes, draw_mesh_intersections};
 use tauri::WebviewWindow;
 
 /// Bevy runtime that manages the Bevy App and provides external frame control.
@@ -70,15 +77,27 @@ impl BevyRuntime {
                 .disable::<bevy::gltf::GltfPlugin>(),
         );
 
+        // Add mesh picking plugins for interactive 3D objects
+        // Following official Bevy 0.18 mesh_picking example pattern
+        // Only MeshPickingPlugin is needed, DefaultPlugins already includes picking input
+        app.add_plugins(MeshPickingPlugin);
+
+        // Add viewport input plugin for per-viewport input events
+        app.add_plugins(ViewportInputPlugin);
+
         // Add systems - replace window handle with Tauri window, then setup scene
         app.add_systems(
             Startup,
-            (crate::window::replace_window_handle, setup_default_scene),
+            (crate::window::replace_window_handle, setup_interactive_scene),
         );
         // Auto-create cameras for dynamically registered viewports
         app.add_systems(Update, auto_create_cameras);
-        // Update viewports and rotate cube
-        app.add_systems(Update, (rotate_cube, crate::viewport::update_viewport));
+        // Update viewports, rotate shapes, and draw intersection indicators
+        app.add_systems(Update, (
+            rotate_shapes,
+            draw_mesh_intersections,
+            crate::viewport::update_viewport,
+        ));
 
         app.finish();
         app.cleanup();
@@ -155,6 +174,139 @@ impl BevyRuntime {
         }
     }
 
+    /// Inject keyboard input for a specific viewport.
+    /// This sends a ViewportKeyboardEvent that can be processed by systems.
+    pub fn inject_keyboard_viewport(&mut self, key: &str, pressed: bool, viewport_id: &str) {
+        let key_code = match key {
+            "KeyW" | "w" | "W" => KeyCode::KeyW,
+            "KeyA" | "a" | "A" => KeyCode::KeyA,
+            "KeyS" | "s" | "S" => KeyCode::KeyS,
+            "KeyD" | "d" | "D" => KeyCode::KeyD,
+            "Space" | " " => KeyCode::Space,
+            "Enter" => KeyCode::Enter,
+            "Escape" | "Esc" => KeyCode::Escape,
+            _ => return,
+        };
+
+        // Create the keyboard event
+        let keyboard_event = ViewportKeyboardEvent {
+            viewport_id: viewport_id.to_string(),
+            key_code,
+            pressed,
+            raw_key: key.to_string(),
+        };
+
+        // Send the event using bevy's event system
+        let world = self.app.world_mut();
+        // In Bevy 0.18, we need to use EventRegistry to send events
+        // For now, we'll just update the global input and input state
+        // The event system can be added later when needed by user code
+
+        // Also update the global input for compatibility
+        let mut button_input = world.resource_mut::<ButtonInput<KeyCode>>();
+        if pressed {
+            button_input.press(key_code);
+        } else {
+            button_input.release(key_code);
+        }
+
+        // Update keyboard focus in the input state
+        let mut input_state = world.resource_mut::<ViewportInputState>();
+        input_state.set_keyboard_focus(Some(viewport_id.to_string()));
+        // Store the last keyboard event for systems to read
+        input_state.last_keyboard_event = Some(keyboard_event);
+    }
+
+    /// Inject mouse input for a specific viewport.
+    /// This sends a ViewportMouseEvent that can be processed by systems.
+    ///
+    /// The input coordinates (x, y) should be in viewport-relative normalized
+    /// coordinates (0-1 within the viewport). This method converts them to
+    /// window-relative normalized coordinates before storing them.
+    pub fn inject_mouse(&mut self, input: MouseInput) {
+        let viewport_id = input.viewport_id.clone().unwrap_or_default();
+
+        // Determine the event type
+        let event_type = match input.event_type.as_str() {
+            "move" => MouseEventType::Move,
+            "button" => MouseEventType::Button,
+            "wheel" => MouseEventType::Wheel,
+            "enter" => MouseEventType::Enter,
+            "leave" => MouseEventType::Leave,
+            _ => MouseEventType::Move,
+        };
+
+        // Parse the button if present
+        let button = input.button.and_then(|b| ViewportMouseButton::from_str(&b));
+
+        // Convert viewport-relative normalized coordinates to window-relative normalized coordinates
+        // Input is (0-1) within the viewport, need to convert to (0-1) within the window
+        let world = self.app.world_mut();
+        let viewport_registry = world.resource::<crate::viewport::SharedViewportRegistry>();
+
+        // Get the viewport's normalized rect from the registry
+        let viewport_rect = viewport_registry
+            .0
+            .lock()
+            .unwrap()
+            .viewports
+            .get(&viewport_id)
+            .and_then(|data| {
+                let data = data.lock().unwrap();
+                Some((data.x, data.y, data.width, data.height))
+            });
+
+        // Convert from viewport-relative (0-1) to window-relative (0-1)
+        let window_normalized_pos = if let Some((vx, vy, vw, vh)) = viewport_rect {
+            // Clamp input to valid range
+            let x = input.x.clamp(0.0, 1.0);
+            let y = input.y.clamp(0.0, 1.0);
+            // Convert: viewport_relative -> window_relative
+            let wx = vx + x * vw;
+            let wy = vy + y * vh;
+            Vec2::new(wx, wy)
+        } else {
+            // If viewport not found in registry, use as-is (fallback)
+            Vec2::new(input.x, input.y)
+        };
+
+        // Create the mouse event with window-relative coordinates
+        let mouse_event = ViewportMouseEvent {
+            viewport_id: viewport_id.clone(),
+            position: window_normalized_pos, // Store window-relative
+            button,
+            pressed: input.pressed,
+            event_type,
+        };
+
+        // Update the input state with window-relative coordinates
+        let mut input_state = world.resource_mut::<ViewportInputState>();
+        input_state.set_mouse_position(viewport_id.clone(), window_normalized_pos);
+
+        if let Some(btn) = button {
+            input_state.set_button_state(viewport_id.clone(), btn, input.pressed);
+        }
+
+        // Store the last mouse event for systems to read
+        input_state.last_mouse_event = Some(mouse_event);
+
+        // Update hovered state for enter/leave events
+        match event_type {
+            MouseEventType::Enter => {
+                input_state.set_hovered_viewport(Some(viewport_id));
+            }
+            MouseEventType::Leave => {
+                if input_state.get_hovered_viewport().map(|v| v == &viewport_id).unwrap_or(false) {
+                    input_state.set_hovered_viewport(None);
+                }
+            }
+            MouseEventType::Move => {
+                input_state.set_hovered_viewport(Some(viewport_id));
+            }
+            _ => {}
+        }
+    }
+
     /// Get the current frame count.
     pub fn frame_count(&self) -> u64 {
         self.frame_count
@@ -168,63 +320,5 @@ impl BevyRuntime {
     /// Get reference to the Bevy App.
     pub fn app(&self) -> &App {
         &self.app
-    }
-}
-
-/// Setup a default 3D scene with lights and objects.
-///
-/// Camera entities are now created automatically by the `auto_create_cameras`
-/// system when viewports are registered from the frontend.
-fn setup_default_scene(
-    mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
-    // Lights
-    commands.spawn(AmbientLight {
-        color: Color::srgb(1.0, 1.0, 1.0),
-        brightness: 1500.0,
-        affects_lightmapped_meshes: false,
-    });
-
-    commands.spawn((
-        DirectionalLight {
-            illuminance: 8000.0,
-            shadows_enabled: false,
-            ..default()
-        },
-        Transform::from_xyz(5.0, 10.0, 5.0).looking_at(Vec3::ZERO, Vec3::NEG_Y),
-    ));
-
-    // Rotating cube
-    commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(1.0, 1.0, 1.0))),
-        MeshMaterial3d(materials.add(Color::srgb(0.3, 0.7, 0.9))),
-        Transform::from_xyz(0.0, 0.5, 0.0),
-        Rotates,
-    ));
-
-    // Background plane
-    commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(30.0, 20.0, 1.0))),
-        MeshMaterial3d(materials.add(Color::srgb(0.1, 0.6, 0.3))),
-        Transform::from_xyz(0.0, 2.0, -2.0),
-    ));
-
-    // Floor
-    commands.spawn((
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(50.0, 50.0))),
-        MeshMaterial3d(materials.add(Color::srgb(0.15, 0.1, 0.05))),
-        Transform::from_xyz(0.0, -1.0, 0.0),
-    ));
-}
-
-#[derive(Component)]
-struct Rotates;
-
-fn rotate_cube(time: Res<Time>, mut query: Query<&mut Transform, With<Rotates>>) {
-    for mut transform in query.iter_mut() {
-        transform.rotate_y(time.delta_secs());
-        transform.rotate_x(time.delta_secs() * 0.6);
     }
 }

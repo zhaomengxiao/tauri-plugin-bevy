@@ -34,12 +34,18 @@ mod commands;
 mod error;
 mod models;
 mod viewport;
+mod viewport_input;
 mod window;
 mod auto_camera;
+mod interactive_scene;
 
 // Re-export key types for users
 pub use bevy_runtime::BevyRuntime;
 pub use viewport::{EditorCamera, SharedViewportRegistry, ViewportData, ViewportId, ViewportRegistry, update_viewport};
+pub use viewport_input::{
+    ViewportInputPlugin, ViewportInputState, ViewportMouseEvent, ViewportKeyboardEvent,
+    ViewportMouseButton, MouseEventType, viewport_to_world_ray, point_in_viewport, window_to_viewport_coords
+};
 pub use auto_camera::{CameraConfigRegistry, DefaultCameraConfig, auto_create_cameras};
 pub use window::{css_to_physical_pixels, handle_window_factor_change, handle_window_resize, insert_window_handle, physical_to_css_pixels};
 
@@ -116,6 +122,8 @@ pub fn init_with_options<R: Runtime>(options: BevyPluginOptions) -> TauriPlugin<
             commands::set_viewport,
             commands::set_viewports_batch,
             commands::inject_keyboard,
+            commands::inject_keyboard_viewport,
+            commands::inject_mouse,
             commands::get_viewport_count,
             commands::list_viewports,
             commands::remove_viewport,

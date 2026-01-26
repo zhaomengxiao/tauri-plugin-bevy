@@ -11,6 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   - [Plugin Structure](#plugin-structure)
   - [Key Types and Methods](#key-types-and-methods)
   - [Auto Camera System](#auto-camera-system) ⭐ NEW
+  - [Mouse Input/Picking System](#mouse-inputpicking-system) ⭐ NEW
   - [Data Flow Diagram](#data-flow-diagram) ⭐ NEW
 - [Adding New Commands](#adding-new-commands)
 - [Debug Logging](#debug-logging)
@@ -43,6 +44,7 @@ Tauri Plugin bevy is a cross-platform Tauri 2.x plugin that integrates Bevy game
 - **External frame control**: Bevy's update loop is controlled externally by the plugin
 - **Tauri window integration**: Uses the existing Tauri window rather than creating a new Bevy window
 - **Keyboard input forwarding**: Forward keyboard events from frontend to Bevy
+- **Mouse input/picking**: Per-viewport mouse interactions (hover, click, drag) (⭐ NEW)
 - **Normalized coordinates**: Viewport positions use 0-1 normalized coordinates for DPI independence
 - **Auto camera creation**: Automatically creates cameras for new viewports (⭐ NEW)
 - **Batch viewport updates**: Efficient IPC calls for multiple viewports (⭐ NEW)
@@ -111,6 +113,7 @@ The plugin follows Tauri's standard plugin architecture:
 | `src/mobile.rs` | Mobile-specific implementation stub |
 | `src/bevy_runtime.rs` | Core `BevyRuntime` struct wrapping Bevy `App` |
 | `src/viewport.rs` | Multi-viewport system (`ViewportRegistry`, `ViewportData`, `update_viewport` system) |
+| `src/viewport_input.rs` | Per-viewport mouse/keyboard input handling (`ViewportInputPlugin`, `ViewportInputState`, `sync_mouse_to_picking`) ⭐ NEW |
 | `src/window.rs` | Window handle bridging between Tauri and Bevy |
 | `src/models.rs` | Serde request/response models |
 | `src/error.rs` | Error types (`Error::Bevy`, `Error::BevyNotReady`, etc.) |
@@ -156,6 +159,188 @@ pub struct BevyRuntime {
 - `update_without_sleep(&mut self)` - Update Bevy without internal sleep
 - `handle_window_event(&mut self, event: tauri::WindowEvent)` - Handle window resize/DPI changes
 - `inject_keyboard_input(&mut self, key: &str, pressed: bool)` - Inject keyboard input into Bevy
+- `inject_mouse(&mut self, input: MouseInput)` - Inject mouse input for a viewport ⭐ NEW
+
+### Mouse Input/Picking System ⭐ NEW
+
+The plugin includes a complete mouse input system that enables picking interactions (hover, click, drag) in multi-viewport scenarios.
+
+**Key Components:**
+
+| Component | Location | Purpose |
+|-----------|----------|---------|
+| `ViewportInputPlugin` | `src/viewport_input.rs` | Plugin registering input systems |
+| `ViewportInputState` | `src/viewport_input.rs` | Resource storing per-viewport input state |
+| `sync_mouse_to_picking` | `src/viewport_input.rs` | System syncing input to Bevy's picking |
+| `BevyMouseInputManager` | `guest-js/index.ts` | Frontend API for mouse listeners |
+
+#### Coordinate System Conversion
+
+**Critical**: The frontend sends viewport-relative normalized coordinates (0-1 within the viewport element), but Bevy needs window-relative normalized coordinates (0-1 within the window).
+
+**Conversion Formula**:
+```rust
+// In inject_mouse()
+let window_normalized_pos = if let Some((vx, vy, vw, vh)) = viewport_rect {
+    let x = input.x.clamp(0.0, 1.0);  // viewport-relative (0-1)
+    let y = input.y.clamp(0.0, 1.0);
+    let wx = vx + x * vw;  // convert to window-relative
+    let wy = vy + y * vh;
+    Vec2::new(wx, wy)
+} else {
+    Vec2::new(input.x, input.y)  // fallback
+};
+```
+
+**Example**:
+- Viewport rect: `(x: 0.5, y: 0.0, width: 0.5, height: 1.0)` (right half of screen)
+- Mouse at center of viewport: `(x: 0.5, y: 0.5)` in viewport-relative coords
+- Window-relative: `(0.5 + 0.5*0.5, 0.0 + 0.5*1.0) = (0.75, 0.5)`
+
+#### ViewportInputState Resource
+
+```rust
+#[derive(Resource, Default)]
+pub struct ViewportInputState {
+    /// Current mouse position per viewport (normalized coordinates)
+    pub mouse_position: HashMap<String, Vec2>,
+    /// Current mouse button state per viewport
+    pub mouse_buttons: HashMap<String, HashMap<ViewportMouseButton, bool>>,
+    /// Which viewport is currently hovered by the mouse
+    pub hovered_viewport: Option<String>,
+    /// The last mouse event received (for systems to poll)
+    pub last_mouse_event: Option<ViewportMouseEvent>,
+    /// The last keyboard event received
+    pub last_keyboard_event: Option<ViewportKeyboardEvent>,
+}
+```
+
+#### sync_mouse_to_picking System
+
+This system bridges viewport input to Bevy's picking system:
+
+```rust
+fn sync_mouse_to_picking(
+    input_state: Res<ViewportInputState>,
+    mut pointer_inputs: MessageWriter<PointerInput>,
+    q_window: Query<(Entity, &Window), With<PrimaryWindow>>,
+    mut previous_button_state: Local<HashMap<ViewportMouseButton, bool>>,
+    mut previous_mouse_pos: Local<Vec2>,
+) {
+    // Get the hovered viewport's mouse position
+    let hovered_id = input_state.hovered_viewport.clone().unwrap_or_default();
+
+    if let Some(normalized_pos) = input_state.mouse_position.get(&hovered_id) {
+        // Convert to physical pixels
+        let physical_pos = Vec2::new(
+            normalized_pos.x * window_size.x as f32,
+            normalized_pos.y * window_size.y as f32,
+        );
+
+        // Calculate delta for drag events
+        let delta = physical_pos - *previous_mouse_pos;
+        *previous_mouse_pos = physical_pos;
+
+        // Send move event with delta (enables dragging)
+        pointer_inputs.write(PointerInput {
+            pointer_id: PointerId::Mouse,
+            location: location.clone(),
+            action: PointerAction::Move { delta },
+        });
+
+        // Check for button state changes and send press/release events
+        if let Some(buttons) = input_state.mouse_buttons.get(&hovered_id) {
+            for (button, &current_pressed) in buttons {
+                let previous_pressed = *previous_button_state.get(button).unwrap_or(&false);
+
+                if current_pressed != previous_pressed {
+                    let pointer_button = button.to_pointer_button();
+
+                    if current_pressed {
+                        pointer_inputs.write(PointerInput {
+                            pointer_id: PointerId::Mouse,
+                            location: location.clone(),
+                            action: PointerAction::Press(pointer_button),
+                        });
+                    } else {
+                        pointer_inputs.write(PointerInput {
+                            pointer_id: PointerId::Mouse,
+                            location: location.clone(),
+                            action: PointerAction::Release(pointer_button),
+                        });
+                    }
+
+                    previous_button_state.insert(*button, current_pressed);
+                }
+            }
+        }
+    }
+}
+```
+
+**Key Features**:
+- Tracks previous button state to detect Press/Release transitions
+- Tracks previous mouse position to calculate delta for dragging
+- Only sends events for the currently hovered viewport
+
+#### Frontend Integration
+
+**BevyMouseInputManager** attaches mouse listeners to viewport elements:
+
+```typescript
+import { createBevyIntegration } from 'tauri-plugin-bevy-api'
+
+const bevy = await createBevyIntegration()
+
+// Register viewport AND attach mouse listeners
+bevy.viewports.registerViewport('main', viewportElement)
+bevy.mouseInput.attachViewportMouseListeners('main', viewportElement)
+```
+
+**Frontend calculates viewport-relative coordinates**:
+```typescript
+private handleMouseEvent(event: MouseEvent, viewportId: string): void {
+    const rect = this.elements.get(viewportId)?.getBoundingClientRect();
+    if (!rect) return;
+
+    // Calculate viewport-relative normalized coordinates (0-1)
+    const x = (event.clientX - rect.left) / rect.width;
+    const y = (event.clientY - rect.top) / rect.height;
+
+    // Send to backend
+    injectMouse({
+        viewport_id: viewportId,
+        x, y,
+        button: event.button === 0 ? 'Left' : event.button === 2 ? 'Right' : null,
+        pressed: event.type !== 'mouseup',
+        event_type: event.type,
+    });
+}
+```
+
+#### Debugging Mouse Input
+
+Enable debug logging in [bevy_runtime.rs](src/bevy_runtime.rs#L278):
+```rust
+eprintln!("[BEVY DEBUG] Mouse coord: viewport({})=({:.3},{:.3}) -> window=({:.3},{:.3}) [viewport rect=({:.3},{:.3},{:.3},{:.3})]",
+    viewport_id, x, y, wx, wy, vx, vy, vw, vh);
+```
+
+Common issues:
+- **No hover response**: Check if `attachViewportMouseListeners()` was called
+- **Click not working**: Check button state tracking in `sync_mouse_to_picking`
+- **Drag not working**: Check if delta is being calculated correctly
+- **Wrong position**: Check coordinate conversion in `inject_mouse()`
+
+#### Bevy 0.18 Picking API Notes
+
+The system uses Bevy 0.18's picking API:
+- `PointerInput` - Event sent to the picking system
+- `PointerId::Mouse` - Identifier for mouse pointer
+- `PointerAction::Move { delta }` - Movement with delta for dragging
+- `PointerAction::Press(button)` - Button pressed
+- `PointerAction::Release(button)` - Button released
+- `PointerButton::Primary/Secondary/Middle` - Button identifiers
 
 **Safety:** `BevyRuntime` is marked `Send + Sync` but the actual Bevy `App` is not thread-safe. All access must occur on the main thread.
 
@@ -213,7 +398,8 @@ The `guest-js/index.ts` file provides the frontend API:
 **High-Level API:**
 - `BevyViewportManager` - Auto-tracking viewport manager with ResizeObserver
 - `BevyInputManager` - Keyboard event listener manager
-- `createBevyIntegration()` - Factory function that creates both managers
+- `BevyMouseInputManager` - Per-viewport mouse event listener manager (⭐ NEW)
+- `createBevyIntegration()` - Factory function that creates all managers
 
 ### Auto Camera System ⭐ NEW
 

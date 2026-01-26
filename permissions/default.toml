@@ -9,6 +9,8 @@ permissions = [
   "allow-set-viewport",
   "allow-set-viewports-batch",
   "allow-inject-keyboard",
+  "allow-inject-keyboard-viewport",
+  "allow-inject-mouse",
   "allow-get-viewport-count",
   "allow-list-viewports",
   "allow-remove-viewport",
@@ -35,6 +37,12 @@ description = "Allows batch updating multiple viewports in a single IPC call"
 
 [allow-inject-keyboard]
 description = "Allows injecting keyboard input into Bevy"
+
+[allow-inject-keyboard-viewport]
+description = "Allows injecting keyboard input for a specific viewport"
+
+[allow-inject-mouse]
+description = "Allows injecting mouse input into Bevy for specific viewports"
 
 [allow-get-viewport-count]
 description = "Allows getting the number of registered viewports"
