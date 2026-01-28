@@ -6,8 +6,16 @@ permissions = [
   "allow-update-frame",
   "allow-is-bevy-ready",
   "allow-init-bevy",
+  "allow-reset-runtime",
+  "allow-get-runtime-state",
   "allow-set-viewport",
   "allow-set-viewports-batch",
+  "allow-set-camera-preset",
+  "allow-set-camera-transform",
+  "allow-get-camera-transform",
+  "allow-set-viewport-focus",
+  "allow-get-viewport-focus",
+  "allow-list-entities",
   "allow-inject-keyboard",
   "allow-inject-keyboard-viewport",
   "allow-inject-mouse",
@@ -29,11 +37,35 @@ description = "Allows checking if Bevy runtime is ready"
 [allow-init-bevy]
 description = "Allows initializing the Bevy runtime"
 
+[allow-reset-runtime]
+description = "Allows resetting the Bevy runtime for error recovery"
+
+[allow-get-runtime-state]
+description = "Allows getting the current Bevy runtime state"
+
 [allow-set-viewport]
 description = "Allows updating viewport geometry for a specific viewport ID"
 
 [allow-set-viewports-batch]
 description = "Allows batch updating multiple viewports in a single IPC call"
+
+[allow-set-camera-preset]
+description = "Allows setting a camera preset for a viewport"
+
+[allow-set-camera-transform]
+description = "Allows setting a custom camera transform for a viewport"
+
+[allow-get-camera-transform]
+description = "Allows getting the current camera transform for a viewport"
+
+[allow-set-viewport-focus]
+description = "Allows setting keyboard focus to a specific viewport"
+
+[allow-get-viewport-focus]
+description = "Allows getting the current keyboard focus viewport"
+
+[allow-list-entities]
+description = "Allows listing entities in the Bevy scene"
 
 [allow-inject-keyboard]
 description = "Allows injecting keyboard input into Bevy"
