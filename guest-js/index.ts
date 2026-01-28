@@ -127,6 +127,16 @@ export interface RuntimeState {
   viewportCount: number;
 }
 
+/**
+ * Entity information from the Bevy scene.
+ */
+export interface EntityInfo {
+  /** Entity ID */
+  id: string;
+  /** Entity name if present */
+  name?: string;
+}
+
 // ============================================================================
 // Low-Level Command API
 // ============================================================================
@@ -354,6 +364,19 @@ export async function setViewportFocus(viewportId: string): Promise<void> {
  */
 export async function getViewportFocus(): Promise<string | null> {
   return await invoke('plugin:bevy|get_viewport_focus');
+}
+
+/**
+ * List entities in the Bevy scene.
+ *
+ * @param filter - Filter type: "named" (entities with names), "cameras", or "all"
+ * @returns Promise resolving to list of entities
+ */
+export async function listEntities(filter: 'named' | 'cameras' | 'all' = 'named'): Promise<EntityInfo[]> {
+  const response = await invoke<{ entities: EntityInfo[] }>('plugin:bevy|list_entities', {
+    request: { filter }
+  });
+  return response.entities;
 }
 
 // ============================================================================
@@ -1273,6 +1296,75 @@ export class BevyCameraManager {
   }
 }
 
+/**
+ * Manages scene queries for accessing Bevy entities.
+ *
+ * Provides methods to list and query entities in the Bevy scene.
+ */
+export class BevySceneManager {
+  /**
+   * List all named entities in the scene.
+   *
+   * @returns Promise resolving to list of entities with their IDs and names
+   *
+   * @example
+   * ```ts
+   * const entities = await bevy.scene.listNamed();
+   * console.log('Found entities:', entities);
+   * ```
+   */
+  async listNamed(): Promise<EntityInfo[]> {
+    return await listEntities('named');
+  }
+
+  /**
+   * List all cameras in the scene.
+   *
+   * @returns Promise resolving to list of camera entities
+   *
+   * @example
+   * ```ts
+   * const cameras = await bevy.scene.listCameras();
+   * cameras.forEach(cam => console.log('Camera:', cam.id));
+   * ```
+   */
+  async listCameras(): Promise<EntityInfo[]> {
+    return await listEntities('cameras');
+  }
+
+  /**
+   * List all entities with any filter.
+   *
+   * @param filter - Filter type: "named", "cameras", or "all"
+   * @returns Promise resolving to list of entities
+   */
+  async list(filter: 'named' | 'cameras' | 'all' = 'named'): Promise<EntityInfo[]> {
+    return await listEntities(filter);
+  }
+
+  /**
+   * Find an entity by name.
+   *
+   * @param name - The entity name to search for
+   * @returns Promise resolving to the entity, or undefined if not found
+   */
+  async findByName(name: string): Promise<EntityInfo | undefined> {
+    const entities = await this.listNamed();
+    return entities.find(e => e.name === name);
+  }
+
+  /**
+   * Get entity by ID from the named entities list.
+   *
+   * @param id - The entity ID
+   * @returns Promise resolving to the entity, or undefined if not found
+   */
+  async getById(id: string): Promise<EntityInfo | undefined> {
+    const entities = await this.list();
+    return entities.find(e => e.id === id);
+  }
+}
+
 // ============================================================================
 // Integration Factory
 // ============================================================================
@@ -1289,6 +1381,8 @@ export interface BevyIntegration {
   mouseInput: BevyMouseInputManager;
   /** Camera manager instance */
   cameras: BevyCameraManager;
+  /** Scene manager instance */
+  scene: BevySceneManager;
   /** Whether Bevy is ready */
   ready: boolean;
 }
@@ -1337,7 +1431,8 @@ export async function createBevyIntegration(): Promise<BevyIntegration> {
   const input = new BevyInputManager();
   const mouseInput = new BevyMouseInputManager();
   const cameras = new BevyCameraManager();
+  const scene = new BevySceneManager();
   const ready = viewports.isReady;
 
-  return { viewports, input, mouseInput, cameras, ready };
+  return { viewports, input, mouseInput, cameras, scene, ready };
 }
