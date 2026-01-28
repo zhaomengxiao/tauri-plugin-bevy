@@ -124,6 +124,8 @@ pub fn init_with_options<R: Runtime>(options: BevyPluginOptions) -> TauriPlugin<
             commands::set_camera_preset,
             commands::set_camera_transform,
             commands::get_camera_transform,
+            commands::set_viewport_focus,
+            commands::get_viewport_focus,
             commands::set_viewport,
             commands::set_viewports_batch,
             commands::inject_keyboard,

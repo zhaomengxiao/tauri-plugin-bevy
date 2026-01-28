@@ -301,3 +301,23 @@ pub(crate) async fn get_camera_transform<R: Runtime>(
         transform,
     })
 }
+
+/// Set keyboard focus to a specific viewport.
+///
+/// This determines which viewport receives keyboard input events.
+/// Pass null as viewportId to clear focus.
+#[command]
+pub(crate) async fn set_viewport_focus<R: Runtime>(
+    app: AppHandle<R>,
+    request: SetViewportFocusRequest,
+) -> Result<()> {
+    app.bevy().set_viewport_focus(Some(request.viewportId))
+}
+
+/// Get the current keyboard focus viewport.
+///
+/// Returns the viewport ID with keyboard focus, or null if no focus.
+#[command]
+pub(crate) async fn get_viewport_focus<R: Runtime>(app: AppHandle<R>) -> Result<Option<String>> {
+    app.bevy().get_viewport_focus()
+}

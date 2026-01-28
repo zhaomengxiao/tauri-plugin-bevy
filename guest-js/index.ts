@@ -333,6 +333,29 @@ export async function getCameraTransform(viewportId: string): Promise<CameraTran
   return response.transform;
 }
 
+/**
+ * Set keyboard focus to a specific viewport.
+ *
+ * This determines which viewport receives keyboard input events.
+ *
+ * @param viewportId - The viewport ID to receive keyboard focus
+ * @returns Promise that resolves when focus is set
+ */
+export async function setViewportFocus(viewportId: string): Promise<void> {
+  await invoke('plugin:bevy|set_viewport_focus', {
+    request: { viewportId }
+  });
+}
+
+/**
+ * Get the current keyboard focus viewport.
+ *
+ * @returns Promise resolving to the focused viewport ID, or null if no focus
+ */
+export async function getViewportFocus(): Promise<string | null> {
+  return await invoke('plugin:bevy|get_viewport_focus');
+}
+
 // ============================================================================
 // High-Level API Classes
 // ============================================================================
@@ -808,6 +831,34 @@ export class BevyInputManager {
    */
   get isAttached(): boolean {
     return this.attached;
+  }
+
+  /**
+   * Set keyboard focus to a specific viewport.
+   *
+   * When a viewport has keyboard focus, keyboard events will be
+   * directed to that viewport. Use this to implement multi-viewport
+   * keyboard control.
+   *
+   * @param viewportId - The viewport ID to receive keyboard focus
+   *
+   * @example
+   * ```ts
+   * bevy.input.setViewportFocus('main');
+   * // Now keyboard events go to the 'main' viewport
+   * ```
+   */
+  async setViewportFocus(viewportId: string): Promise<void> {
+    await setViewportFocus(viewportId);
+  }
+
+  /**
+   * Get the current keyboard focus viewport.
+   *
+   * @returns Promise resolving to the focused viewport ID, or null if no focus
+   */
+  async getViewportFocus(): Promise<string | null> {
+    return await getViewportFocus();
   }
 
   private convertKeyEvent(event: KeyboardEvent): string | null {

@@ -320,6 +320,43 @@ impl<R: Runtime> Bevy<R> {
             Err(crate::Error::BevyNotReady)
         }
     }
+
+    /// Set keyboard focus to a specific viewport.
+    ///
+    /// This determines which viewport receives keyboard input events.
+    pub fn set_viewport_focus(&self, viewport_id: Option<String>) -> Result<()> {
+        if let Some(runtime) = self.runtime.lock().unwrap().as_mut() {
+            let world = runtime.app_mut().world_mut();
+            let mut input_state = world.resource_mut::<crate::viewport_input::ViewportInputState>();
+
+            // Log before moving
+            if let Some(ref id) = viewport_id {
+                eprintln!("[BEVY INFO] Keyboard focus set to viewport '{}'", id);
+            } else {
+                eprintln!("[BEVY INFO] Keyboard focus cleared");
+            }
+
+            input_state.set_keyboard_focus(viewport_id);
+
+            Ok(())
+        } else {
+            Err(crate::Error::BevyNotReady)
+        }
+    }
+
+    /// Get the current keyboard focus viewport.
+    ///
+    /// Returns the viewport ID with keyboard focus, or None if no focus.
+    pub fn get_viewport_focus(&self) -> Result<Option<String>> {
+        if let Some(runtime) = self.runtime.lock().unwrap().as_ref() {
+            let world = runtime.app().world();
+            let input_state = world.resource::<crate::viewport_input::ViewportInputState>();
+
+            Ok(input_state.get_keyboard_focus().map(|s| s.clone()))
+        } else {
+            Err(crate::Error::BevyNotReady)
+        }
+    }
 }
 
 /// Frame ticker helper for controlling frame rate in custom event loops.
