@@ -489,3 +489,37 @@ pub struct SetViewportFocusRequest {
     /// Viewport ID to receive keyboard focus.
     pub viewportId: String,
 }
+
+// === Scene Query Models ===
+
+/// Request to list all entities in the scene.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListEntitiesRequest {
+    /// Filter to only entities with specific components.
+    /// Supported: "all", "cameras", "named"
+    #[serde(default = "default_entity_filter")]
+    pub filter: String,
+}
+
+fn default_entity_filter() -> String {
+    "named".to_string()
+}
+
+/// Response with list of entities.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListEntitiesResponse {
+    /// List of entities with their IDs and names.
+    pub entities: Vec<EntityInfo>,
+}
+
+/// Basic entity information for responses.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EntityInfo {
+    /// Entity ID.
+    pub id: String,
+    /// Entity name if present.
+    pub name: Option<String>,
+}

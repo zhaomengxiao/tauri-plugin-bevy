@@ -357,6 +357,33 @@ impl<R: Runtime> Bevy<R> {
             Err(crate::Error::BevyNotReady)
         }
     }
+
+    /// List entities in the scene.
+    ///
+    /// @param filter - Filter type: "named" (entities with Name), "cameras", or "all" (with names)
+    pub fn list_entities(&self, filter: &str) -> Result<Vec<crate::models::EntityInfo>> {
+        if let Some(runtime) = self.runtime.lock().unwrap().as_mut() {
+            let world = runtime.app_mut().world_mut();
+
+            let scene_entities = match filter {
+                "cameras" => crate::scene::list_cameras(world),
+                _ => crate::scene::list_named_entities(world),
+            };
+
+            // Convert scene::EntityInfo to models::EntityInfo
+            let entities = scene_entities
+                .into_iter()
+                .map(|e| crate::models::EntityInfo {
+                    id: e.id,
+                    name: e.name,
+                })
+                .collect();
+
+            Ok(entities)
+        } else {
+            Err(crate::Error::BevyNotReady)
+        }
+    }
 }
 
 /// Frame ticker helper for controlling frame rate in custom event loops.

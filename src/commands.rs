@@ -321,3 +321,15 @@ pub(crate) async fn set_viewport_focus<R: Runtime>(
 pub(crate) async fn get_viewport_focus<R: Runtime>(app: AppHandle<R>) -> Result<Option<String>> {
     app.bevy().get_viewport_focus()
 }
+
+/// List entities in the scene.
+///
+/// @param request - Request with filter type ("named", "cameras", "all")
+#[command]
+pub(crate) async fn list_entities<R: Runtime>(
+    app: AppHandle<R>,
+    request: ListEntitiesRequest,
+) -> Result<ListEntitiesResponse> {
+    let entities = app.bevy().list_entities(&request.filter)?;
+    Ok(ListEntitiesResponse { entities })
+}
