@@ -251,6 +251,75 @@ impl<R: Runtime> Bevy<R> {
 
         crate::models::RuntimeState::new(ready, exists, frame_count, viewport_count)
     }
+
+    /// Set a camera preset for a viewport.
+    ///
+    /// This registers a camera configuration for the viewport.
+    /// The camera will be updated on the next frame by the sync_camera_config system.
+    pub fn set_camera_preset(&self, viewport_id: &str, preset: crate::models::CameraPreset) -> Result<()> {
+        if let Some(runtime) = self.runtime.lock().unwrap().as_mut() {
+            let config = preset.to_config();
+            let world = runtime.app_mut().world_mut();
+
+            // Register in config registry - the sync_camera_config system will update the camera
+            let mut config_registry = world.resource_mut::<crate::auto_camera::CameraConfigRegistry>();
+            config_registry.register(viewport_id.to_string(), config);
+
+            eprintln!("[BEVY INFO] Camera preset '{:?}' registered for viewport '{}'", preset, viewport_id);
+
+            Ok(())
+        } else {
+            Err(crate::Error::BevyNotReady)
+        }
+    }
+
+    /// Set a camera transform for a viewport.
+    ///
+    /// This directly sets the transform for a camera.
+    /// The camera will be updated on the next frame by the sync_camera_config system.
+    pub fn set_camera_transform(&self, viewport_id: &str, transform: crate::models::CameraTransform) -> Result<()> {
+        if let Some(runtime) = self.runtime.lock().unwrap().as_mut() {
+            let position = transform.position_vec3();
+            let look_at = transform.look_at_vec3();
+            let up = transform.up_vec3();
+
+            let world = runtime.app_mut().world_mut();
+
+            // Register in config registry - the sync_camera_config system will update the camera
+            let config = crate::auto_camera::DefaultCameraConfig {
+                position,
+                look_at,
+                up,
+                order: 0,
+            };
+            let mut config_registry = world.resource_mut::<crate::auto_camera::CameraConfigRegistry>();
+            config_registry.register(viewport_id.to_string(), config);
+
+            eprintln!("[BEVY INFO] Camera transform registered for viewport '{}'", viewport_id);
+
+            Ok(())
+        } else {
+            Err(crate::Error::BevyNotReady)
+        }
+    }
+
+    /// Get the current transform for a viewport's camera.
+    ///
+    /// Returns the registered config or None if not found.
+    pub fn get_camera_transform(&self, viewport_id: &str) -> Result<Option<crate::models::CameraTransform>> {
+        if let Some(runtime) = self.runtime.lock().unwrap().as_ref() {
+            let world = runtime.app().world();
+            let config_registry = world.resource::<crate::auto_camera::CameraConfigRegistry>();
+
+            Ok(config_registry.get(viewport_id).map(|config| crate::models::CameraTransform {
+                position: config.position.to_array(),
+                look_at: config.look_at.to_array(),
+                up: config.up.to_array(),
+            }))
+        } else {
+            Err(crate::Error::BevyNotReady)
+        }
+    }
 }
 
 /// Frame ticker helper for controlling frame rate in custom event loops.

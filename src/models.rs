@@ -328,3 +328,154 @@ impl RuntimeState {
         }
     }
 }
+
+// === Camera Models ===
+
+/// Camera transform for setting camera position and orientation.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CameraTransform {
+    /// Camera position in 3D space.
+    pub position: [f32; 3],
+    /// Point the camera looks at.
+    pub look_at: [f32; 3],
+    /// Up direction vector.
+    #[serde(default = "default_up")]
+    pub up: [f32; 3],
+}
+
+fn default_up() -> [f32; 3] {
+    [0.0, 1.0, 0.0]
+}
+
+impl Default for CameraTransform {
+    fn default() -> Self {
+        Self {
+            position: [0.0, 2.0, 5.0],
+            look_at: [0.0, 0.0, 0.0],
+            up: [0.0, 1.0, 0.0],
+        }
+    }
+}
+
+impl CameraTransform {
+    /// Create a new camera transform.
+    pub fn new(position: [f32; 3], look_at: [f32; 3]) -> Self {
+        Self {
+            position,
+            look_at,
+            up: [0.0, 1.0, 0.0],
+        }
+    }
+
+    /// Create a new camera transform with custom up vector.
+    pub fn with_up(position: [f32; 3], look_at: [f32; 3], up: [f32; 3]) -> Self {
+        Self {
+            position,
+            look_at,
+            up,
+        }
+    }
+
+    /// Convert to Bevy Vec3 for position.
+    pub fn position_vec3(&self) -> bevy::math::Vec3 {
+        bevy::math::Vec3::from(self.position)
+    }
+
+    /// Convert to Bevy Vec3 for look_at.
+    pub fn look_at_vec3(&self) -> bevy::math::Vec3 {
+        bevy::math::Vec3::from(self.look_at)
+    }
+
+    /// Convert to Bevy Vec3 for up.
+    pub fn up_vec3(&self) -> bevy::math::Vec3 {
+        bevy::math::Vec3::from(self.up)
+    }
+}
+
+/// Camera preset names for common configurations.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CameraPreset {
+    /// Front-facing camera.
+    Front,
+    /// Top-down camera.
+    TopDown,
+    /// Side camera (from right).
+    Side,
+    /// Isometric camera.
+    Isometric,
+    /// Corner camera (diagonal view).
+    Corner,
+}
+
+impl CameraPreset {
+    /// Get the DefaultCameraConfig for this preset.
+    pub fn to_config(&self) -> crate::auto_camera::DefaultCameraConfig {
+        match self {
+            CameraPreset::Front => crate::auto_camera::DefaultCameraConfig::front(),
+            CameraPreset::TopDown => crate::auto_camera::DefaultCameraConfig::top_down(),
+            CameraPreset::Side => crate::auto_camera::DefaultCameraConfig::side(),
+            CameraPreset::Isometric => crate::auto_camera::DefaultCameraConfig::isometric(),
+            CameraPreset::Corner => crate::auto_camera::DefaultCameraConfig::corner(),
+        }
+    }
+
+    /// Convert to CameraTransform.
+    pub fn to_transform(&self) -> CameraTransform {
+        let config = self.to_config();
+        CameraTransform {
+            position: config.position.to_array(),
+            look_at: config.look_at.to_array(),
+            up: config.up.to_array(),
+        }
+    }
+}
+
+impl From<&crate::auto_camera::DefaultCameraConfig> for CameraTransform {
+    fn from(config: &crate::auto_camera::DefaultCameraConfig) -> Self {
+        Self {
+            position: config.position.to_array(),
+            look_at: config.look_at.to_array(),
+            up: config.up.to_array(),
+        }
+    }
+}
+
+/// Request to set a camera preset for a viewport.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetCameraPresetRequest {
+    /// Viewport ID.
+    pub viewport_id: String,
+    /// Camera preset to use.
+    pub preset: CameraPreset,
+}
+
+/// Request to set a camera transform for a viewport.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetCameraTransformRequest {
+    /// Viewport ID.
+    pub viewport_id: String,
+    /// Camera transform.
+    pub transform: CameraTransform,
+}
+
+/// Request to get camera transform for a viewport.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GetCameraTransformRequest {
+    /// Viewport ID.
+    pub viewport_id: String,
+}
+
+/// Response with camera transform.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CameraTransformResponse {
+    /// Viewport ID.
+    pub viewport_id: String,
+    /// Camera transform.
+    pub transform: Option<CameraTransform>,
+}

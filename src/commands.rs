@@ -260,3 +260,44 @@ pub(crate) async fn reset_runtime<R: Runtime>(app: AppHandle<R>) -> Result<()> {
 pub(crate) async fn get_runtime_state<R: Runtime>(app: AppHandle<R>) -> Result<RuntimeState> {
     Ok(app.bevy().get_runtime_state())
 }
+
+/// Set a camera preset for a viewport.
+///
+/// This sets the camera to a predefined configuration (front, top_down, side, etc.).
+/// If the camera doesn't exist yet, the configuration is registered and will be
+/// used when the camera is auto-created.
+#[command]
+pub(crate) async fn set_camera_preset<R: Runtime>(
+    app: AppHandle<R>,
+    request: SetCameraPresetRequest,
+) -> Result<()> {
+    app.bevy().set_camera_preset(&request.viewport_id, request.preset)
+}
+
+/// Set a camera transform for a viewport.
+///
+/// This directly sets the camera's position and orientation.
+/// If the camera doesn't exist yet, the configuration is registered and will be
+/// used when the camera is auto-created.
+#[command]
+pub(crate) async fn set_camera_transform<R: Runtime>(
+    app: AppHandle<R>,
+    request: SetCameraTransformRequest,
+) -> Result<()> {
+    app.bevy().set_camera_transform(&request.viewport_id, request.transform)
+}
+
+/// Get the current transform for a viewport's camera.
+///
+/// Returns None if the camera doesn't exist.
+#[command]
+pub(crate) async fn get_camera_transform<R: Runtime>(
+    app: AppHandle<R>,
+    request: GetCameraTransformRequest,
+) -> Result<CameraTransformResponse> {
+    let transform = app.bevy().get_camera_transform(&request.viewport_id)?;
+    Ok(CameraTransformResponse {
+        viewport_id: request.viewport_id,
+        transform,
+    })
+}
