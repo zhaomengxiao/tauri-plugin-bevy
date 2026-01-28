@@ -96,6 +96,37 @@ export interface BevyOptions {
   enableGltf?: boolean;
 }
 
+/**
+ * Camera preset names for common configurations.
+ */
+export type CameraPreset = 'front' | 'top_down' | 'side' | 'isometric' | 'corner';
+
+/**
+ * Camera transform for setting camera position and orientation.
+ */
+export interface CameraTransform {
+  /** Camera position in 3D space [x, y, z] */
+  position: [number, number, number];
+  /** Point the camera looks at [x, y, z] */
+  lookAt: [number, number, number];
+  /** Up direction vector [x, y, z] (default: [0, 1, 0]) */
+  up?: [number, number, number];
+}
+
+/**
+ * Runtime state information.
+ */
+export interface RuntimeState {
+  /** Whether the runtime is initialized and ready */
+  ready: boolean;
+  /** Whether the runtime exists (may exist but not ready) */
+  exists: boolean;
+  /** Current frame count */
+  frameCount: number;
+  /** Number of registered viewports */
+  viewportCount: number;
+}
+
 // ============================================================================
 // Low-Level Command API
 // ============================================================================
@@ -238,6 +269,70 @@ export async function syncWindowSize(): Promise<void> {
   await invoke('plugin:bevy|sync_window_size', { width: size.width, height: size.height });
 }
 
+/**
+ * Reset the Bevy runtime to allow re-initialization after errors.
+ *
+ * This will drop the existing runtime (if any) and clear the bevy_ready flag,
+ * allowing init_bevy to be called again.
+ *
+ * @returns Promise that resolves when the runtime is reset
+ */
+export async function resetRuntime(): Promise<void> {
+  await invoke('plugin:bevy|reset_runtime');
+}
+
+/**
+ * Get the current runtime state.
+ *
+ * @returns Promise resolving to the runtime state
+ */
+export async function getRuntimeState(): Promise<RuntimeState> {
+  return await invoke('plugin:bevy|get_runtime_state');
+}
+
+/**
+ * Set a camera preset for a viewport.
+ *
+ * This sets the camera to a predefined configuration (front, top_down, side, etc.).
+ *
+ * @param viewportId - The viewport ID
+ * @param preset - The camera preset to use
+ * @returns Promise that resolves when the camera is configured
+ */
+export async function setCameraPreset(viewportId: string, preset: CameraPreset): Promise<void> {
+  await invoke('plugin:bevy|set_camera_preset', {
+    request: { viewportId, preset }
+  });
+}
+
+/**
+ * Set a camera transform for a viewport.
+ *
+ * This directly sets the camera's position and orientation.
+ *
+ * @param viewportId - The viewport ID
+ * @param transform - The camera transform
+ * @returns Promise that resolves when the camera is configured
+ */
+export async function setCameraTransform(viewportId: string, transform: CameraTransform): Promise<void> {
+  await invoke('plugin:bevy|set_camera_transform', {
+    request: { viewportId, transform }
+  });
+}
+
+/**
+ * Get the current transform for a viewport's camera.
+ *
+ * @param viewportId - The viewport ID
+ * @returns Promise resolving to the camera transform, or null if not found
+ */
+export async function getCameraTransform(viewportId: string): Promise<CameraTransform | null> {
+  const response = await invoke<{ viewportId: string; transform: CameraTransform | null }>('plugin:bevy|get_camera_transform', {
+    request: { viewportId }
+  });
+  return response.transform;
+}
+
 // ============================================================================
 // High-Level API Classes
 // ============================================================================
@@ -252,7 +347,9 @@ export class BevyViewportManager {
   private ready: boolean = false;
   private frameLoopId: number | null = null;
   private unlistenResize: (() => void) | null = null;
+  private unlistenClose: (() => void) | null = null;
   private scrollHandler: (() => void) | null = null;
+  private isDestroyed: boolean = false;
 
   // Cache previous viewport configs for diff detection
   private previousConfigs = new Map<string, ViewportConfig>();
@@ -304,6 +401,16 @@ export class BevyViewportManager {
     this.unlistenResize = await tauriWindow.onResized(async () => {
       await syncWindowSize();
       this.scheduleUpdate();
+    });
+
+    // Set up window close listener to stop frame loop before window is destroyed
+    // This prevents "PostMessage failed" errors when closing the app
+    this.unlistenClose = await tauriWindow.onCloseRequested((event) => {
+      // Stop the frame loop first to prevent IPC calls during shutdown
+      // Use synchronous cleanup to avoid blocking the close event
+      this.isDestroyed = true;
+      this.stopFrameLoop();
+      // Don't call event.preventDefault() - allow the window to close
     });
 
     // Start the render loop
@@ -421,6 +528,7 @@ export class BevyViewportManager {
    * Destroy the viewport manager and clean up resources.
    */
   destroy(): void {
+    this.isDestroyed = true;
     this.stopFrameLoop();
     if (this.resizeObserver) {
       this.resizeObserver.disconnect();
@@ -429,6 +537,10 @@ export class BevyViewportManager {
     if (this.unlistenResize) {
       this.unlistenResize();
       this.unlistenResize = null;
+    }
+    if (this.unlistenClose) {
+      this.unlistenClose();
+      this.unlistenClose = null;
     }
     if (this.scrollHandler) {
       window.removeEventListener('scroll', this.scrollHandler, true);
@@ -450,12 +562,13 @@ export class BevyViewportManager {
       return; // Already running
     }
 
-    let isRunning = true;
     let consecutiveErrors = 0;
     const MAX_CONSECUTIVE_ERRORS = 10;
 
     const loop = async () => {
-      if (!isRunning) {
+      // Check if destroyed before proceeding
+      if (this.isDestroyed) {
+        this.frameLoopId = null;
         return;
       }
 
@@ -465,17 +578,25 @@ export class BevyViewportManager {
         consecutiveErrors = 0; // Reset error counter on success
       } catch (e) {
         consecutiveErrors++;
-        console.error(`[BevyViewportManager] Frame update error (${consecutiveErrors}/${MAX_CONSECUTIVE_ERRORS}):`, e);
+        // Suppress errors during window shutdown (common cause of 0x80070578)
+        if (!this.isDestroyed) {
+          console.error(`[BevyViewportManager] Frame update error (${consecutiveErrors}/${MAX_CONSECUTIVE_ERRORS}):`, e);
+        }
 
         // Stop loop after too many consecutive errors
         if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
           console.error('[BevyViewportManager] Too many consecutive errors, stopping frame loop');
+          this.frameLoopId = null;
           return;
         }
       }
 
-      // Schedule next frame
-      this.frameLoopId = requestAnimationFrame(loop);
+      // Schedule next frame only if not destroyed
+      if (!this.isDestroyed) {
+        this.frameLoopId = requestAnimationFrame(loop);
+      } else {
+        this.frameLoopId = null;
+      }
     };
 
     this.frameLoopId = requestAnimationFrame(loop);
@@ -1000,6 +1121,107 @@ export class BevyMouseInputManager {
   }
 }
 
+/**
+ * Camera preset constants for easy reference.
+ */
+export const CameraPresets = {
+  /** Front-facing camera */
+  Front: 'front' as const,
+  /** Top-down camera */
+  TopDown: 'top_down' as const,
+  /** Side camera (from right) */
+  Side: 'side' as const,
+  /** Isometric camera */
+  Isometric: 'isometric' as const,
+  /** Corner camera (diagonal view) */
+  Corner: 'corner' as const,
+} as const;
+
+/**
+ * Manages camera configuration for viewports.
+ *
+ * Provides methods to set camera presets and custom transforms.
+ */
+export class BevyCameraManager {
+  /**
+   * Set a camera preset for a viewport.
+   *
+   * Presets provide quick access to common camera configurations.
+   *
+   * @param viewportId - The viewport ID
+   * @param preset - The camera preset to use
+   *
+   * @example
+   * ```ts
+   * bevy.cameras.setPreset('main', CameraPresets.Isometric);
+   * // or
+   * bevy.cameras.setPreset('main', 'isometric');
+   * ```
+   */
+  async setPreset(viewportId: string, preset: CameraPreset): Promise<void> {
+    await setCameraPreset(viewportId, preset);
+  }
+
+  /**
+   * Set a custom camera transform for a viewport.
+   *
+   * @param viewportId - The viewport ID
+   * @param transform - The camera transform with position, lookAt, and up vectors
+   *
+   * @example
+   * ```ts
+   * bevy.cameras.setTransform('main', {
+   *   position: [5, 5, 5],
+   *   lookAt: [0, 0, 0],
+   *   up: [0, 1, 0]
+   * });
+   * ```
+   */
+  async setTransform(viewportId: string, transform: CameraTransform): Promise<void> {
+    await setCameraTransform(viewportId, transform);
+  }
+
+  /**
+   * Get the current transform for a viewport's camera.
+   *
+   * @param viewportId - The viewport ID
+   * @returns Promise resolving to the camera transform, or null if not found
+   */
+  async getTransform(viewportId: string): Promise<CameraTransform | null> {
+    return await getCameraTransform(viewportId);
+  }
+
+  /**
+   * Set multiple viewports to the same preset at once.
+   *
+   * @param viewportIds - Array of viewport IDs
+   * @param preset - The camera preset to use
+   */
+  async setPresetBatch(viewportIds: string[], preset: CameraPreset): Promise<void> {
+    await Promise.all(viewportIds.map(id => setCameraPreset(id, preset)));
+  }
+
+  /**
+   * Create a custom camera transform from position and look-at point.
+   *
+   * @param position - Camera position [x, y, z]
+   * @param lookAt - Point to look at [x, y, z]
+   * @param up - Up vector (default: [0, 1, 0])
+   * @returns A CameraTransform object
+   */
+  static createTransform(
+    position: [number, number, number],
+    lookAt: [number, number, number],
+    up?: [number, number, number]
+  ): CameraTransform {
+    return {
+      position,
+      lookAt,
+      up: up ?? [0, 1, 0],
+    };
+  }
+}
+
 // ============================================================================
 // Integration Factory
 // ============================================================================
@@ -1014,6 +1236,8 @@ export interface BevyIntegration {
   input: BevyInputManager;
   /** Mouse input manager instance */
   mouseInput: BevyMouseInputManager;
+  /** Camera manager instance */
+  cameras: BevyCameraManager;
   /** Whether Bevy is ready */
   ready: boolean;
 }
@@ -1032,6 +1256,9 @@ export interface BevyIntegration {
  * // Register a viewport
  * const canvas = document.getElementById('bevy-canvas');
  * bevy.viewports.registerViewport('main', canvas);
+ *
+ * // Set camera to isometric view
+ * bevy.cameras.setPreset('main', 'isometric');
  *
  * // Enable mouse input for the viewport
  * bevy.mouseInput.attachViewportMouseListeners('main', canvas);
@@ -1058,7 +1285,8 @@ export async function createBevyIntegration(): Promise<BevyIntegration> {
 
   const input = new BevyInputManager();
   const mouseInput = new BevyMouseInputManager();
+  const cameras = new BevyCameraManager();
   const ready = viewports.isReady;
 
-  return { viewports, input, mouseInput, ready };
+  return { viewports, input, mouseInput, cameras, ready };
 }
