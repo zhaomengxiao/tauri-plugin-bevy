@@ -25,6 +25,9 @@
   - [低级命令 API](#低级命令-api)
   - [高级 API - BevyViewportManager](#高级-api---bevyviewportmanager)
   - [高级 API - BevyInputManager](#高级-api---bevyinputmanager)
+  - [高级 API - BevyMouseInputManager](#高级-api---bevymouseinputmanager)
+  - [高级 API - BevyCameraManager](#高级-api---bevycameramanager) ⭐ NEW
+  - [高级 API - BevySceneManager](#高级-api---bevyscenemanager) ⭐ NEW
   - [集成工厂 - createBevyIntegration](#集成工厂---createbevyintegration)
   - [类型定义](#类型定义)
 - [使用示例](#使用示例)
@@ -33,6 +36,8 @@
   - [示例 3：动态视口管理](#示例-3动态视口管理)
   - [示例 4：键盘输入控制](#示例-4键盘输入控制)
   - [示例 5：自定义相机配置](#示例-5自定义相机配置)
+  - [示例 6：相机管理 API](#示例-6相机管理-api) ⭐ NEW
+  - [示例 7：场景查询](#示例-7场景查询) ⭐ NEW
 - [配置选项](#配置选项)
   - [BevyPluginOptions](#bevypluginoptions)
   - [性能优化设置](#性能优化设置)
@@ -1542,6 +1547,288 @@ console.log(pong) // "pong"
 
 ---
 
+#### `resetRuntime()`
+
+重置 Bevy 运行时，用于错误恢复。当 Bevy 崩溃或遇到严重错误时，可以重新初始化运行时。
+
+**签名**:
+```typescript
+function resetRuntime(): Promise<void>
+```
+
+**返回值**:
+- `Promise<void>` - 重置完成时 resolve
+
+**示例**:
+```typescript
+import { resetRuntime } from 'tauri-plugin-bevy-api'
+
+// 错误恢复
+try {
+  await updateFrame()
+} catch (error) {
+  console.error('Frame update failed, resetting runtime:', error)
+  await resetRuntime()
+}
+```
+
+**注意事项**:
+- 清除所有现有视口和相机
+- 重新初始化 Bevy app
+- 需要重新注册视口
+- 用于错误恢复，不应频繁调用
+
+---
+
+#### `getRuntimeState()`
+
+获取 Bevy 运行时的当前状态。
+
+**签名**:
+```typescript
+function getRuntimeState(): Promise<RuntimeState>
+```
+
+**返回值**:
+- `Promise<RuntimeState>` - 运行时状态对象
+
+**RuntimeState 类型**:
+```typescript
+interface RuntimeState {
+  ready: boolean;       // Bevy 是否已准备就绪
+  exists: boolean;      // 运行时是否存在
+  frameCount: number;   // 当前帧号
+  viewportCount: number; // 当前视口数量
+}
+```
+
+**示例**:
+```typescript
+import { getRuntimeState } from 'tauri-plugin-bevy-api'
+
+const state = await getRuntimeState()
+console.log('Ready:', state.ready)
+console.log('Frame:', state.frameCount)
+console.log('Viewports:', state.viewportCount)
+```
+
+---
+
+#### `setCameraPreset(viewportId, preset)`
+
+为指定视口设置相机预设。
+
+**签名**:
+```typescript
+function setCameraPreset(viewportId: string, preset: CameraPreset): Promise<void>
+```
+
+**参数**:
+- `viewportId: string` - 视口 ID
+- `preset: CameraPreset` - 相机预设枚举值
+
+**CameraPreset 枚举**:
+```typescript
+enum CameraPreset {
+  Front = 'Front',      // 前视图
+  TopDown = 'TopDown',  // 顶视图
+  Side = 'Side',        // 侧视图
+  Isometric = 'Isometric', // 等轴视图
+  Corner = 'Corner'     // 角落视图
+}
+```
+
+**示例**:
+```typescript
+import { setCameraPreset, CameraPreset } from 'tauri-plugin-bevy-api'
+
+// 设置为等轴视图
+await setCameraPreset('main', CameraPreset.Isometric)
+
+// 设置为顶视图
+await setCameraPreset('topView', CameraPreset.TopDown)
+```
+
+---
+
+#### `setCameraTransform(viewportId, transform)`
+
+为指定视口设置自定义相机变换。
+
+**签名**:
+```typescript
+function setCameraTransform(viewportId: string, transform: CameraTransform): Promise<void>
+```
+
+**参数**:
+- `viewportId: string` - 视口 ID
+- `transform: CameraTransform` - 相机变换对象
+
+**CameraTransform 类型**:
+```typescript
+interface CameraTransform {
+  position: [number, number, number];  // 相机位置 [x, y, z]
+  lookAt: [number, number, number];    // 观察目标 [x, y, z]
+  up?: [number, number, number];       // 上方向 [x, y, z]（可选）
+}
+```
+
+**示例**:
+```typescript
+import { setCameraTransform } from 'tauri-plugin-bevy-api'
+
+// 设置自定义相机位置
+await setCameraTransform('main', {
+  position: [10, 10, 10],
+  lookAt: [0, 0, 0],
+  up: [0, 1, 0]
+})
+```
+
+**注意事项**:
+- 会覆盖之前的预设或自定义变换
+- 数值使用世界坐标系
+
+---
+
+#### `getCameraTransform(viewportId)`
+
+获取指定视口的当前相机变换。
+
+**签名**:
+```typescript
+function getCameraTransform(viewportId: string): Promise<CameraTransform | null>
+```
+
+**参数**:
+- `viewportId: string` - 视口 ID
+
+**返回值**:
+- `Promise<CameraTransform | null>` - 相机变换对象，如果视口不存在则返回 `null`
+
+**示例**:
+```typescript
+import { getCameraTransform } from 'tauri-plugin-bevy-api'
+
+const transform = await getCameraTransform('main')
+if (transform) {
+  console.log('Position:', transform.position)
+  console.log('Looking at:', transform.lookAt)
+} else {
+  console.log('Viewport not found')
+}
+```
+
+---
+
+#### `setViewportFocus(viewportId)`
+
+设置键盘焦点到指定视口。键盘输入只会发送到有焦点的视口。
+
+**签名**:
+```typescript
+function setViewportFocus(viewportId: string): Promise<void>
+```
+
+**参数**:
+- `viewportId: string` - 视口 ID
+- 传入 `null` 或空字符串可清除焦点
+
+**返回值**:
+- `Promise<void>` - 设置完成时 resolve
+
+**示例**:
+```typescript
+import { setViewportFocus } from 'tauri-plugin-bevy-api'
+
+// 将焦点设置到主视口
+await setViewportFocus('main')
+
+// 清除焦点
+await setViewportFocus('')
+```
+
+**用途**:
+- 多视口场景中控制键盘输入目标
+- 点击视口时自动切换焦点
+- 配合 `BevyInputManager.setViewportFocus()` 使用
+
+---
+
+#### `getViewportFocus()`
+
+获取当前具有键盘焦点的视口 ID。
+
+**签名**:
+```typescript
+function getViewportFocus(): Promise<string | null>
+```
+
+**返回值**:
+- `Promise<string | null>` - 当前焦点视口 ID，如果没有焦点则返回 `null`
+
+**示例**:
+```typescript
+import { getViewportFocus } from 'tauri-plugin-bevy-api'
+
+const focusId = await getViewportFocus()
+if (focusId) {
+  console.log('Current focus:', focusId)
+} else {
+  console.log('No viewport has focus')
+}
+```
+
+---
+
+#### `listEntities(filter?)`
+
+列出 Bevy 场景中的实体。
+
+**签名**:
+```typescript
+function listEntities(filter?: string): Promise<EntityInfo[]>
+```
+
+**参数**:
+- `filter?: string` - 可选过滤器
+  - `'named'` - 只返回有名称的实体
+  - `'cameras'` - 只返回相机实体
+  - 省略 - 返回所有实体
+
+**返回值**:
+- `Promise<EntityInfo[]>` - 实体信息数组
+
+**EntityInfo 类型**:
+```typescript
+interface EntityInfo {
+  id: string;           // 实体 ID（字符串形式）
+  name: string | null;  // 实体名称（如果有）
+}
+```
+
+**示例**:
+```typescript
+import { listEntities } from 'tauri-plugin-bevy-api'
+
+// 列出所有有名称的实体
+const entities = await listEntities('named')
+for (const entity of entities) {
+  console.log(`Entity ${entity.id}: ${entity.name}`)
+}
+
+// 列出所有相机
+const cameras = await listEntities('cameras')
+console.log('Cameras:', cameras.length)
+```
+
+**用途**:
+- 场景浏览器和调试工具
+- 实体检索和查询
+- 编辑器面板显示
+
+---
+
 ### 高级 API - BevyViewportManager
 
 `BevyViewportManager` 类自动管理视口，跟踪 DOM 元素位置并更新 Bevy 相机。
@@ -1842,7 +2129,59 @@ if (inputManager.isAttached) {
 
 ---
 
-### 高级 API - BevyMouseInputManager ⭐ NEW
+#### `setViewportFocus(viewportId)` ⭐ NEW
+
+设置键盘焦点到指定视口。
+
+**签名**:
+```typescript
+setViewportFocus(viewportId: string | null): Promise<void>
+```
+
+**参数**:
+- `viewportId: string | null` - 视口 ID，传入 `null` 清除焦点
+
+**示例**:
+```typescript
+// 将焦点设置到主视口
+await inputManager.setViewportFocus('main')
+
+// 清除焦点
+await inputManager.setViewportFocus(null)
+```
+
+**用途**:
+- 多视口场景中控制键盘输入目标
+- 点击视口时自动切换焦点
+- 配合视口的点击事件使用
+
+---
+
+#### `getViewportFocus()` ⭐ NEW
+
+获取当前具有键盘焦点的视口 ID。
+
+**签名**:
+```typescript
+getViewportFocus(): Promise<string | null>
+```
+
+**返回值**:
+- `Promise<string | null>` - 当前焦点视口 ID，如果没有焦点则返回 `null`
+
+**示例**:
+```typescript
+const focusId = await inputManager.getViewportFocus()
+if (focusId) {
+  console.log('Current focus:', focusId)
+} else {
+  console.log('No viewport has focus')
+}
+```
+
+---
+
+### 高级 API - BevyMouseInputManager
 
 `BevyMouseInputManager` 类管理每个视口的鼠标输入，实现 hover、click 和 drag 交互。
 
@@ -2026,9 +2365,343 @@ onUnmount(() => {
 
 ---
 
+### 高级 API - BevyCameraManager ⭐ NEW
+
+`BevyCameraManager` 类提供相机配置功能，支持预设和自定义变换。
+
+#### 构造函数
+
+```typescript
+constructor()
+```
+
+**示例**:
+```typescript
+import { BevyCameraManager } from 'tauri-plugin-bevy-api'
+
+const cameraManager = new BevyCameraManager()
+```
+
+---
+
+#### `setPreset(viewportId, preset)`
+
+为指定视口设置相机预设。
+
+**签名**:
+```typescript
+setPreset(viewportId: string, preset: CameraPreset): Promise<void>
+```
+
+**参数**:
+- `viewportId: string` - 视口 ID
+- `preset: CameraPreset` - 相机预设枚举值
+
+**预设类型**:
+```typescript
+enum CameraPreset {
+  Front = 'Front',           // 前视图 - 从正面观察
+  TopDown = 'TopDown',       // 顶视图 - 从顶部向下观察
+  Side = 'Side',             // 侧视图 - 从侧面观察
+  Isometric = 'Isometric',   // 等轴视图 - 45度角视图
+  Corner = 'Corner'          // 角落视图 - 对角线视图
+}
+```
+
+**示例**:
+```typescript
+const cameraManager = new BevyCameraManager()
+
+// 设置为等轴视图
+await cameraManager.setPreset('main', CameraPreset.Isometric)
+
+// 设置为顶视图
+await cameraManager.setPreset('topView', CameraPreset.TopDown)
+```
+
+---
+
+#### `setTransform(viewportId, transform)`
+
+为指定视口设置自定义相机变换。
+
+**签名**:
+```typescript
+setTransform(viewportId: string, transform: CameraTransform): Promise<void>
+```
+
+**参数**:
+- `viewportId: string` - 视口 ID
+- `transform: CameraTransform` - 相机变换对象
+
+**示例**:
+```typescript
+// 设置自定义相机
+await cameraManager.setTransform('main', {
+  position: [10, 10, 10],
+  lookAt: [0, 0, 0]
+})
+```
+
+---
+
+#### `getTransform(viewportId)`
+
+获取指定视口的当前相机变换。
+
+**签名**:
+```typescript
+getTransform(viewportId: string): Promise<CameraTransform | null>
+```
+
+**示例**:
+```typescript
+const transform = await cameraManager.getTransform('main')
+if (transform) {
+  console.log('Position:', transform.position)
+}
+```
+
+---
+
+#### `setPresetBatch(viewportIds, preset)`
+
+批量设置多个视口的相机预设。
+
+**签名**:
+```typescript
+setPresetBatch(viewportIds: string[], preset: CameraPreset): Promise<void>
+```
+
+**示例**:
+```typescript
+// 为所有视口设置相同的预设
+await cameraManager.setPresetBatch(
+  ['main', 'pip', 'sidebar'],
+  CameraPreset.Isometric
+)
+```
+
+---
+
+#### `static createTransform(position, lookAt, up?)`
+
+创建相机变换对象的静态辅助方法。
+
+**签名**:
+```typescript
+static createTransform(
+  position: [number, number, number],
+  lookAt: [number, number, number],
+  up?: [number, number, number]
+): CameraTransform
+```
+
+**示例**:
+```typescript
+const transform = BevyCameraManager.createTransform(
+  [5, 5, 5],  // position
+  [0, 0, 0],  // lookAt
+  [0, 1, 0]   // up (optional)
+)
+```
+
+---
+
+#### `static CameraPresets`
+
+相机预设常量对象，方便访问预设值。
+
+```typescript
+const CameraPresets = {
+  FRONT: 'Front',
+  TOP_DOWN: 'TopDown',
+  SIDE: 'Side',
+  ISOMETRIC: 'Isometric',
+  CORNER: 'Corner'
+} as const
+```
+
+**示例**:
+```typescript
+import { CameraPresets } from 'tauri-plugin-bevy-api'
+
+await cameraManager.setPreset('main', CameraPresets.ISOMETRIC)
+```
+
+---
+
+### 高级 API - BevySceneManager ⭐ NEW
+
+`BevySceneManager` 类提供场景查询功能，用于列出和查找 Bevy 实体。
+
+#### 构造函数
+
+```typescript
+constructor()
+```
+
+**示例**:
+```typescript
+import { BevySceneManager } from 'tauri-plugin-bevy-api'
+
+const sceneManager = new BevySceneManager()
+```
+
+---
+
+#### `listNamed()`
+
+列出所有有名称的实体。
+
+**签名**:
+```typescript
+listNamed(): Promise<EntityInfo[]>
+```
+
+**返回值**:
+- `Promise<EntityInfo[]>` - 有名称的实体数组
+
+**示例**:
+```typescript
+const entities = await sceneManager.listNamed()
+for (const entity of entities) {
+  console.log(`${entity.name} (ID: ${entity.id})`)
+}
+```
+
+---
+
+#### `listCameras()`
+
+列出所有相机实体。
+
+**签名**:
+```typescript
+listCameras(): Promise<EntityInfo[]>
+```
+
+**示例**:
+```typescript
+const cameras = await sceneManager.listCameras()
+console.log(`Found ${cameras.length} cameras`)
+```
+
+---
+
+#### `list(filter?)`
+
+通用实体列表方法，支持过滤。
+
+**签名**:
+```typescript
+list(filter?: 'named' | 'cameras' | 'all'): Promise<EntityInfo[]>
+```
+
+**参数**:
+- `filter?: 'named' | 'cameras' | 'all'` - 过滤器类型（默认：'all'）
+
+**示例**:
+```typescript
+// 列出所有实体
+const all = await sceneManager.list('all')
+
+// 只列出有名称的
+const named = await sceneManager.list('named')
+
+// 只列出相机
+const cameras = await sceneManager.list('cameras')
+```
+
+---
+
+#### `findByName(name)`
+
+按名称查找实体。
+
+**签名**:
+```typescript
+findByName(name: string): Promise<EntityInfo | undefined>
+```
+
+**参数**:
+- `name: string` - 要查找的实体名称
+
+**示例**:
+```typescript
+const cube = await sceneManager.findByName('Cube')
+if (cube) {
+  console.log(`Found cube with ID: ${cube.id}`)
+} else {
+  console.log('Cube not found')
+}
+```
+
+---
+
+#### `getById(id)`
+
+按 ID 查找实体。
+
+**签名**:
+```typescript
+getById(id: string): Promise<EntityInfo | undefined>
+```
+
+**参数**:
+- `id: string` - 实体 ID（字符串形式）
+
+**示例**:
+```typescript
+const entity = await sceneManager.getById('123')
+if (entity) {
+  console.log(`Entity: ${entity.name}`)
+}
+```
+
+---
+
+#### 使用场景示例
+
+**场景浏览器**:
+```typescript
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import { BevySceneManager } from 'tauri-plugin-bevy-api'
+
+  let entities: EntityInfo[] = []
+
+  onMount(async () => {
+    const scene = new BevySceneManager()
+    entities = await scene.listNamed()
+  })
+</script>
+
+{#each entities as entity}
+  <div>{entity.name} (ID: {entity.id})</div>
+{/each}
+```
+
+**实体搜索**:
+```typescript
+const scene = new BevySceneManager()
+
+// 查找特定实体
+const player = await scene.findByName('Player')
+if (player) {
+  console.log('Player found:', player.id)
+}
+
+// 列出所有相机
+const cameras = await scene.listCameras()
+console.log('Active cameras:', cameras.length)
+```
+
+---
+
 ### 集成工厂 - createBevyIntegration
 
-推荐使用的工厂函数，创建完整的 Bevy 集成，包括视口和输入管理。
+推荐使用的工厂函数，创建完整的 Bevy 集成，包括视口、输入和相机管理。
 
 #### 函数签名
 
@@ -2042,7 +2715,9 @@ function createBevyIntegration(): Promise<BevyIntegration>
 interface BevyIntegration {
   viewports: BevyViewportManager;
   input: BevyInputManager;
-  mouseInput: BevyMouseInputManager;  // ⭐ NEW
+  mouseInput: BevyMouseInputManager;
+  cameras: BevyCameraManager;        // ⭐ NEW
+  scene: BevySceneManager;           // ⭐ NEW
   ready: boolean;
 }
 ```
@@ -2050,7 +2725,9 @@ interface BevyIntegration {
 **字段**:
 - `viewports` - 视口管理器实例
 - `input` - 键盘输入管理器实例
-- `mouseInput` - 鼠标输入管理器实例 ⭐ NEW
+- `mouseInput` - 鼠标输入管理器实例
+- `cameras` - 相机管理器实例 ⭐ NEW
+- `scene` - 场景管理器实例 ⭐ NEW
 - `ready` - Bevy 是否准备就绪
 
 ---
@@ -2058,7 +2735,7 @@ interface BevyIntegration {
 #### 使用示例
 
 ```typescript
-import { createBevyIntegration } from 'tauri-plugin-bevy-api'
+import { createBevyIntegration, CameraPresets } from 'tauri-plugin-bevy-api'
 
 // 创建集成
 const bevy = await createBevyIntegration()
@@ -2073,6 +2750,13 @@ bevy.viewports.registerViewport('main', canvas)
 // 启用键盘输入
 bevy.input.attachKeyboardListeners()
 
+// ⭐ NEW: 设置相机预设
+await bevy.cameras.setPreset('main', CameraPresets.ISOMETRIC)
+
+// ⭐ NEW: 查询场景实体
+const entities = await bevy.scene.listNamed()
+console.log('Entities:', entities.length)
+
 // 组件卸载时清理
 onUnmount(() => {
   bevy.viewports.destroy()
@@ -2082,7 +2766,7 @@ onUnmount(() => {
 
 **功能**:
 - 自动初始化 Bevy 运行时
-- 创建视口和输入管理器
+- 创建视口、输入和相机管理器
 - 等待 Bevy 准备就绪
 - 返回集成的管理器对象
 
@@ -2150,6 +2834,120 @@ const input: KeyboardInput = {
 
 ---
 
+#### CameraPreset ⭐ NEW
+
+相机预设枚举，定义常用的相机角度。
+
+```typescript
+enum CameraPreset {
+  /** 前视图 - 从正面 (0, 0, 10) 观察 */
+  Front = 'Front',
+
+  /** 顶视图 - 从顶部 (0, 10, 0) 向下观察 */
+  TopDown = 'TopDown',
+
+  /** 侧视图 - 从侧面 (10, 0, 0) 观察 */
+  Side = 'Side',
+
+  /** 等轴视图 - 45度角视图 */
+  Isometric = 'Isometric',
+
+  /** 角落视图 - 对角线视图 */
+  Corner = 'Corner'
+}
+```
+
+**示例**:
+```typescript
+import { CameraPreset } from 'tauri-plugin-bevy-api'
+
+await setCameraPreset('main', CameraPreset.Isometric)
+```
+
+---
+
+#### CameraTransform ⭐ NEW
+
+相机变换对象，定义相机的位置和朝向。
+
+```typescript
+interface CameraTransform {
+  /** 相机在世界空间中的位置 [x, y, z] */
+  position: [number, number, number];
+
+  /** 相机观察的目标点 [x, y, z] */
+  lookAt: [number, number, number];
+
+  /** 上方向向量 [x, y, z]（默认：[0, 1, 0]） */
+  up?: [number, number, number];
+}
+```
+
+**示例**:
+```typescript
+const transform: CameraTransform = {
+  position: [10, 10, 10],
+  lookAt: [0, 0, 0],
+  up: [0, 1, 0]
+}
+
+await setCameraTransform('main', transform)
+```
+
+---
+
+#### RuntimeState ⭐ NEW
+
+运行时状态对象，描述 Bevy 运行时的当前状态。
+
+```typescript
+interface RuntimeState {
+  /** Bevy 是否已准备就绪 */
+  ready: boolean;
+
+  /** 运行时是否存在 */
+  exists: boolean;
+
+  /** 当前帧号 */
+  frameCount: number;
+
+  /** 当前视口数量 */
+  viewportCount: number;
+}
+```
+
+**示例**:
+```typescript
+const state = await getRuntimeState()
+console.log(`Frame ${state.frameCount}, Viewports: ${state.viewportCount}`)
+```
+
+---
+
+#### EntityInfo ⭐ NEW
+
+实体信息对象，描述 Bevy 场景中的一个实体。
+
+```typescript
+interface EntityInfo {
+  /** 实体 ID（字符串形式） */
+  id: string;
+
+  /** 实体名称（如果有） */
+  name: string | null;
+}
+```
+
+**示例**:
+```typescript
+const entities = await listEntities('named')
+for (const entity of entities) {
+  console.log(`${entity.name} (ID: ${entity.id})`)
+}
+```
+
+---
+
 #### BevyOptions
 
 Bevy 插件配置选项（在 Rust 端使用）。
@@ -2192,8 +2990,14 @@ interface BevyIntegration {
   /** 键盘输入管理器实例 */
   input: BevyInputManager;
 
-  /** 鼠标输入管理器实例 */ ⭐ NEW
+  /** 鼠标输入管理器实例 */
   mouseInput: BevyMouseInputManager;
+
+  /** 相机管理器实例 */ ⭐ NEW
+  cameras: BevyCameraManager;
+
+  /** 场景管理器实例 */ ⭐ NEW
+  scene: BevySceneManager;
 
   /** Bevy 是否准备就绪 */
   ready: boolean;
@@ -3684,6 +4488,114 @@ const manager = new BevyViewportManager({
 BevyPluginOptions {
     target_fps: 30,  // 从 60 降低到 30
     ..Default::default()
+}
+```
+
+#### 6. 视口截断（元素部分在窗口外）⭐ 重要
+
+**症状**:
+- 窗口缩小后，视口内容被**缩放/挤压**而不是截断
+- 鼠标点击位置与实际渲染内容不匹配
+- 3D 对象看起来"变形"或"缩小"
+
+**问题说明**:
+
+当 Tauri 窗口缩小，导致视口 DOM 元素部分在窗口外时，3D 场景应该保持原始大小渲染，只显示可见部分（裁剪），而不是将内容缩放到可见区域。
+
+**正确行为 vs 错误行为**:
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    错误行为（缩放）                          │
+│                                                             │
+│  窗口缩小后，整个场景被缩小到可见区域                         │
+│  ┌──────────────────┐                                      │
+│  │  缩小的场景       │ ← 内容被缩小，不正确                  │
+│  │                  │                                      │
+│  └──────────────────┘                                      │
+└─────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────┐
+│                    正确行为（裁剪）                          │
+│                                                             │
+│  窗口缩小后，场景保持原始大小，只显示可见部分                 │
+│  ┌──────────────────────────────┐                          │
+│  │         原始场景大小          │                          │
+│  │  ┌──────────────────┐        │                          │
+│  │  │  可见部分（裁剪） │        │ ← 只显示这部分            │
+│  │  │                  │        │                          │
+│  │  └──────────────────┘        │                          │
+│  └──────────────────────────────┘                          │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**解决方案**:
+
+插件已内置视口裁剪支持，使用 Bevy 的 `sub_camera_view` 功能：
+
+1. **前端自动计算裁剪信息** (`BevyViewportManager` 会自动处理):
+
+```typescript
+// BevyViewportManager 自动处理裁剪
+const bevy = await createBevyIntegration()
+
+bevy.viewports.registerViewport('main', element)
+
+// 当元素被窗口裁剪时，会自动计算：
+// - originalWidth / originalHeight: 元素原始尺寸
+// - clipOffsetX / clipOffsetY: 从左侧/顶部裁剪的部分
+// - x, y, width, height: 可见区域的位置和大小
+```
+
+2. **后端使用 sub_camera_view 渲染**:
+
+```rust
+// Bevy 内部处理（用户无需关心）
+if viewport.is_clipped() {
+    camera.sub_camera_view = Some(SubCameraView {
+        full_size: original_element_size,  // 原始元素大小
+        offset: clipped_portion,           // 裁剪偏移
+        size: visible_area_size,           // 可见区域大小
+    });
+}
+```
+
+**测试裁剪功能**:
+
+1. 启动应用并显示一个 3D 视口
+2. 缩小 Tauri 窗口，使视口元素部分在窗口外
+3. 检查：
+   - ✅ 3D 对象应该被裁剪（不是缩小）
+   - ✅ 可见部分的对象保持原始大小
+   - ✅ 鼠标点击位置准确
+
+**如果出现问题**:
+
+```typescript
+// 手动检查裁剪配置
+const element = document.getElementById('viewport')
+const rect = element.getBoundingClientRect()
+
+console.log('Element rect:', rect)
+console.log('Window size:', window.innerWidth, window.innerHeight)
+
+// 计算可见区域
+const visibleLeft = Math.max(0, rect.left)
+const visibleTop = Math.max(0, rect.top)
+const visibleRight = Math.min(window.innerWidth, rect.right)
+const visibleBottom = Math.min(window.innerHeight, rect.bottom)
+
+console.log('Visible area:', {
+    left: visibleLeft,
+    top: visibleTop,
+    width: visibleRight - visibleLeft,
+    height: visibleBottom - visibleTop,
+})
+
+// 如果可见区域小于元素区域，说明发生了裁剪
+if (visibleRight - visibleLeft < rect.width ||
+    visibleBottom - visibleTop < rect.height) {
+    console.log('Viewport is clipped!')
 }
 ```
 

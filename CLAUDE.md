@@ -10,9 +10,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   - [Core Design Principles](#core-design-principles)
   - [Plugin Structure](#plugin-structure)
   - [Key Types and Methods](#key-types-and-methods)
-  - [Auto Camera System](#auto-camera-system) ⭐ NEW
-  - [Mouse Input/Picking System](#mouse-inputpicking-system) ⭐ NEW
-  - [Data Flow Diagram](#data-flow-diagram) ⭐ NEW
+  - [Auto Camera System](#auto-camera-system)
+  - [Data Flow Diagram](#data-flow-diagram)
+  - [Scene Query API](#scene-query-api) ⭐ NEW
 - [Adding New Commands](#adding-new-commands)
 - [Debug Logging](#debug-logging)
 - [Permissions](#permissions)
@@ -26,7 +26,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   - [Thread Safety](#thread-safety)
   - [Command Permissions](#command-permissions)
   - [Debugging](#debugging)
-- [Performance Optimization](#performance-optimization) ⭐ NEW
+- [Performance Optimization](#performance-optimization)
 - [Testing](#testing)
 - [See Also](#see-also)
 
@@ -44,11 +44,15 @@ Tauri Plugin bevy is a cross-platform Tauri 2.x plugin that integrates Bevy game
 - **External frame control**: Bevy's update loop is controlled externally by the plugin
 - **Tauri window integration**: Uses the existing Tauri window rather than creating a new Bevy window
 - **Keyboard input forwarding**: Forward keyboard events from frontend to Bevy
-- **Mouse input/picking**: Per-viewport mouse interactions (hover, click, drag) (⭐ NEW)
+- **Mouse input/picking**: Per-viewport mouse interactions (hover, click, drag)
+- **Keyboard focus management**: Control which viewport receives keyboard input ⭐ NEW
+- **Camera management API**: Frontend control over camera presets and transforms ⭐ NEW
+- **Scene query API**: Query and list Bevy entities from the frontend ⭐ NEW
+- **Auto camera lifecycle**: Automatically create and cleanup cameras for viewports ⭐ NEW
+- **Runtime reset**: Error recovery through runtime reset ⭐ NEW
 - **Normalized coordinates**: Viewport positions use 0-1 normalized coordinates for DPI independence
-- **Auto camera creation**: Automatically creates cameras for new viewports (⭐ NEW)
-- **Batch viewport updates**: Efficient IPC calls for multiple viewports (⭐ NEW)
-- **Window size synchronization**: Automatic window resize handling (⭐ NEW)
+- **Batch viewport updates**: Efficient IPC calls for multiple viewports
+- **Window size synchronization**: Automatic window resize handling
 
 ## Development Commands
 
@@ -113,7 +117,9 @@ The plugin follows Tauri's standard plugin architecture:
 | `src/mobile.rs` | Mobile-specific implementation stub |
 | `src/bevy_runtime.rs` | Core `BevyRuntime` struct wrapping Bevy `App` |
 | `src/viewport.rs` | Multi-viewport system (`ViewportRegistry`, `ViewportData`, `update_viewport` system) |
-| `src/viewport_input.rs` | Per-viewport mouse/keyboard input handling (`ViewportInputPlugin`, `ViewportInputState`, `sync_mouse_to_picking`) ⭐ NEW |
+| `src/viewport_input.rs` | Per-viewport mouse/keyboard input handling (`ViewportInputPlugin`, `ViewportInputState`, `sync_mouse_to_picking`) |
+| `src/auto_camera.rs` | Auto camera creation/cleanup system (`CameraConfigRegistry`, `auto_create_cameras`, `auto_remove_cameras`) |
+| `src/scene.rs` | Scene query API (`EntityInfo`, `SceneQueryCache`, `list_named_entities`) ⭐ NEW |
 | `src/window.rs` | Window handle bridging between Tauri and Bevy |
 | `src/models.rs` | Serde request/response models |
 | `src/error.rs` | Error types (`Error::Bevy`, `Error::BevyNotReady`, etc.) |
@@ -357,6 +363,10 @@ pub struct ViewportRegistry {
 #[derive(Debug, Clone, Default)]
 pub struct ViewportData {
     pub x: f32, pub y: f32, pub width: f32, pub height: f32,  // Normalized 0-1
+    pub original_width: f32,      // Original element size before clipping
+    pub original_height: f32,
+    pub clip_offset_x: f32,       // Portion clipped from left (0-1 relative to original)
+    pub clip_offset_y: f32,       // Portion clipped from top
 }
 
 #[derive(Component, Clone, Debug)]
@@ -370,6 +380,7 @@ pub struct EditorCamera;  // Marker component for cameras that need viewport upd
 - Iterates over cameras with `EditorCamera` and `ViewportId` components
 - Looks up viewport data from the registry
 - Updates the camera's viewport with physical pixel coordinates
+- **For clipped viewports**: Uses `sub_camera_view` to render the full scene at original size but display only the visible portion
 
 ### Initialization Flow
 
@@ -391,19 +402,31 @@ The `guest-js/index.ts` file provides the frontend API:
 - `initBevy()` - Initialize Bevy runtime
 - `setViewport(config)` - Update viewport configuration
 - `injectKeyboard(input)` - Inject keyboard input
+- `injectMouse(input)` - Inject mouse input for a viewport
 - `getViewportCount()` - Get viewport count
 - `listViewports()` - List viewport IDs
 - `removeViewport(id)` - Remove a viewport
+- `syncWindowSize()` - Sync window size with Bevy
+- `resetRuntime()` - Reset Bevy runtime for error recovery ⭐ NEW
+- `getRuntimeState()` - Get current runtime state ⭐ NEW
+- `setCameraPreset(id, preset)` - Set camera preset for viewport ⭐ NEW
+- `setCameraTransform(id, transform)` - Set custom camera transform ⭐ NEW
+- `getCameraTransform(id)` - Get camera transform ⭐ NEW
+- `setViewportFocus(id)` - Set keyboard focus viewport ⭐ NEW
+- `getViewportFocus()` - Get current focus viewport ⭐ NEW
+- `listEntities(filter?)` - List scene entities ⭐ NEW
 
 **High-Level API:**
 - `BevyViewportManager` - Auto-tracking viewport manager with ResizeObserver
 - `BevyInputManager` - Keyboard event listener manager
-- `BevyMouseInputManager` - Per-viewport mouse event listener manager (⭐ NEW)
+- `BevyMouseInputManager` - Per-viewport mouse event listener manager
+- `BevyCameraManager` - Camera configuration manager ⭐ NEW
+- `BevySceneManager` - Scene query manager ⭐ NEW
 - `createBevyIntegration()` - Factory function that creates all managers
 
 ### Auto Camera System ⭐ NEW
 
-The plugin includes an automatic camera creation system that simplifies viewport management.
+The plugin includes an automatic camera creation and cleanup system that simplifies viewport management.
 
 **Key Components:**
 
@@ -412,6 +435,7 @@ The plugin includes an automatic camera creation system that simplifies viewport
 | `CameraConfigRegistry` | `src/auto_camera.rs` | Stores camera configurations per viewport |
 | `DefaultCameraConfig` | `src/auto_camera.rs` | Predefined camera presets |
 | `auto_create_cameras` | `src/auto_camera.rs` | System that creates cameras for new viewports |
+| `auto_remove_cameras` | `src/auto_camera.rs` | System that removes cameras when viewports are removed ⭐ NEW |
 
 **Camera Presets:**
 
@@ -434,6 +458,7 @@ DefaultCameraConfig::corner()     // Corner diagonal view
    - `EditorCamera` marker component
    - Camera from `CameraConfigRegistry` or default config
 5. `update_viewport` system updates the camera's viewport rect each frame
+6. When viewport is removed, `auto_remove_cameras` automatically despawns the camera ⭐ NEW
 
 **Custom Camera Configuration:**
 
@@ -450,6 +475,28 @@ fn setup_custom_cameras(mut registry: ResMut<CameraConfigRegistry>) {
         }
     );
 }
+```
+
+**Frontend Camera Control** ⭐ NEW:
+
+The `BevyCameraManager` class provides TypeScript API for camera configuration:
+
+```typescript
+import { BevyCameraManager, CameraPresets } from 'tauri-plugin-bevy-api'
+
+const cameras = new BevyCameraManager()
+
+// Set preset
+await cameras.setPreset('main', CameraPresets.ISOMETRIC)
+
+// Set custom transform
+await cameras.setTransform('main', {
+  position: [10, 10, 10],
+  lookAt: [0, 0, 0]
+})
+
+// Get current transform
+const transform = await cameras.getTransform('main')
 ```
 
 ### Data Flow Diagram ⭐ NEW
@@ -555,6 +602,57 @@ pub struct ViewportId(pub String);
 #[derive(Component)]
 pub struct EditorCamera;
 ```
+
+### Scene Query API ⭐ NEW
+
+The plugin includes a scene query system that allows the frontend to inspect and query Bevy entities.
+
+**Key Components:**
+
+| Component | Location | Purpose |
+|-----------|----------|---------|
+| `EntityInfo` | `src/scene.rs` | Serializable entity information |
+| `SceneQueryCache` | `src/scene.rs` | Resource for caching query results |
+| `SceneQueryPlugin` | `src/scene.rs` | Plugin registering scene query resources |
+| `list_named_entities` | `src/scene.rs` | Function to list entities with names |
+| `list_cameras` | `src/scene.rs` | Function to list camera entities |
+
+**EntityInfo Structure:**
+
+```rust
+pub struct EntityInfo {
+    pub id: String,           // Entity ID as string
+    pub name: Option<String>, // Entity name if present
+}
+```
+
+**Frontend Scene Query API:**
+
+```typescript
+import { BevySceneManager } from 'tauri-plugin-bevy-api'
+
+const scene = new BevySceneManager()
+
+// List all named entities
+const entities = await scene.listNamed()
+
+// List all cameras
+const cameras = await scene.listCameras()
+
+// Find entity by name
+const cube = await scene.findByName('Cube')
+
+// Get entity by ID
+const entity = await scene.getById('123')
+```
+
+**Use Cases:**
+- Scene browser and hierarchy view
+- Entity picker for editor tools
+- Runtime debugging and inspection
+- Entity search functionality
+
+---
 
 ---
 
@@ -703,6 +801,144 @@ The example app uses Svelte + Vite:
    ```
 
 **Why**: In Tauri, the webview's `window.resize` event does not fire when the user drags the window edges. Only Tauri's native window events fire.
+
+---
+
+### Viewport Clipping ⭐ CRITICAL
+
+**Issue**: When a Tauri window shrinks and a DOM element (viewport) is partially outside the window bounds, the content must be **clipped** (truncated) rather than scaled. The 3D scene should render at its original size, with only the visible portion displayed.
+
+**Problem Symptoms**:
+- Content appears scaled/shrunk when viewport element is partially outside window
+- Mouse clicks don't align with rendered objects
+- Objects appear "squashed" instead of simply cropped
+
+**Solution Architecture**:
+
+The plugin uses Bevy's `sub_camera_view` feature to handle clipping:
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    Original Element Size                    │
+│  (original_width x original_height)                         │
+│                                                             │
+│  ┌──────────────────────────────────────┐                  │
+│  │         Full Scene Rendered          │                  │
+│  │         at Original Size             │                  │
+│  │                                      │                  │
+│  │    ┌──────────────────┐              │                  │
+│  │    │  Visible Area    │◄─── sub_camera_view.offset     │
+│  │    │  (width x height)│              │                  │
+│  │    │                  │              │                  │
+│  │    └──────────────────┘              │                  │
+│  │         ▲                            │                  │
+│  └─────────┴────────────────────────────┘                  │
+│            │                                                 │
+│            └─► Only visible portion displayed on screen     │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**Frontend Clipping Calculation** ([`guest-js/index.ts`](guest-js/index.ts)):
+
+```typescript
+// Calculate visible bounds (clipped to window edges)
+const visibleLeft = Math.max(0, rect.left);
+const visibleTop = Math.max(0, rect.top);
+const visibleRight = Math.min(windowWidth, rect.right);
+const visibleBottom = Math.min(windowHeight, rect.bottom);
+
+const visibleWidth = visibleRight - visibleLeft;
+const visibleHeight = visibleBottom - visibleTop;
+
+// Calculate clipping offsets (how much is clipped from left/top)
+const clipOffsetX = Math.max(0, -rect.left) / rect.width;
+const clipOffsetY = Math.max(0, -rect.top) / rect.height;
+
+// Send config with clipping information
+const config: ViewportConfig = {
+    id,
+    x: visibleLeft / windowWidth,
+    y: visibleTop / windowHeight,
+    width: visibleWidth / windowWidth,
+    height: visibleHeight / windowHeight,
+    originalWidth: rect.width / windowWidth,      // Full element size
+    originalHeight: rect.height / windowHeight,
+    clipOffsetX,    // Portion clipped from left
+    clipOffsetY,    // Portion clipped from top
+};
+```
+
+**Backend Clipping Implementation** ([`src/viewport.rs`](src/viewport.rs)):
+
+```rust
+// ViewportData stores both visible and original dimensions
+pub struct ViewportData {
+    pub x: f32,           // Visible area position (normalized)
+    pub y: f32,
+    pub width: f32,       // Visible area size
+    pub height: f32,
+    pub original_width: f32,   // Original element size
+    pub original_height: f32,
+    pub clip_offset_x: f32,    // How much clipped from left
+    pub clip_offset_y: f32,    // How much clipped from top
+}
+
+// In update_viewport system:
+if clip_data.is_clipped() {
+    camera.sub_camera_view = Some(bevy::camera::SubCameraView {
+        // Render the full scene at original element size
+        full_size: UVec2::new(
+            (clip_data.original_width * window_size.x as f32) as u32,
+            (clip_data.original_height * window_size.y as f32) as u32,
+        ),
+        // Starting position within the full render (the clipped portion)
+        offset: Vec2::new(
+            clip_data.clip_offset_x * original_width_pixels,
+            clip_data.clip_offset_y * original_height_pixels,
+        ),
+        // Display size (visible area only)
+        size: UVec2::new(visible_width_pixels, visible_height_pixels),
+    });
+}
+```
+
+**Mouse Coordinate Handling**:
+
+When a viewport is clipped, mouse coordinates are calculated relative to the **visible area**:
+
+```typescript
+// Frontend: Calculate mouse position relative to VISIBLE area
+const visibleRect = {
+    left: Math.max(0, rect.left),
+    top: Math.max(0, rect.top),
+    width: Math.min(windowWidth, rect.right) - Math.max(0, rect.left),
+    height: Math.min(windowHeight, rect.bottom) - Math.max(0, rect.top),
+};
+
+const x = (event.clientX - visibleRect.left) / visibleRect.width;
+const y = (event.clientY - visibleRect.top) / visibleRect.height;
+```
+
+**Key Implementation Files**:
+
+| File | Purpose |
+|------|---------|
+| [`src/models.rs`](src/models.rs) | `ViewportConfig` with optional clipping fields |
+| [`src/viewport.rs`](src/viewport.rs) | `ViewportData`, `ViewportClipData`, `sub_camera_view` logic |
+| [`src/commands.rs`](src/commands.rs) | `set_viewport` with clipping support |
+| [`guest-js/index.ts`](guest-js/index.ts) | Clipping calculation in `calculateViewportConfig` |
+
+**Testing Clipping**:
+
+1. Shrink the Tauri window so a viewport element is partially outside
+2. Verify the 3D content is NOT scaled/squashed
+3. Verify only the visible portion is displayed (cropped, not scaled)
+4. Test mouse clicks align correctly with visible objects
+
+**Common Mistakes**:
+- Using viewport-relative coordinates without considering clipping offsets
+- Scaling the render instead of using `sub_camera_view`
+- Calculating mouse coordinates relative to the full element instead of visible area
 
 ### Coordinate Systems
 
