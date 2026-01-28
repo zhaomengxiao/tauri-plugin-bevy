@@ -191,10 +191,21 @@ pub fn auto_create_cameras(
     }
 }
 
-/// System that optionally removes cameras when their viewport is unregistered.
+/// System that automatically removes cameras when their viewport is unregistered.
 ///
-/// This is disabled by default. To enable, add this system to the app.
-#[allow(dead_code)]
+/// This system runs every frame and checks if there are camera entities
+/// whose viewport IDs are no longer in the ViewportRegistry.
+///
+/// # Behavior
+///
+/// - Detects viewport IDs that have been removed from ViewportRegistry
+/// - Despawns camera entities for unregistered viewports
+/// - Prevents memory leaks from orphaned camera entities
+///
+/// # Performance
+///
+/// - O(n) where n = number of cameras (typically small)
+/// - Entity despawn is a one-time cost per removed viewport
 pub fn auto_remove_cameras(
     mut commands: Commands,
     viewport_registry: Res<SharedViewportRegistry>,

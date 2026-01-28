@@ -17,7 +17,7 @@ use crate::viewport_input::{
     ViewportInputPlugin, ViewportMouseEvent, ViewportKeyboardEvent, ViewportMouseButton,
     MouseEventType, ViewportInputState,
 };
-use crate::auto_camera::{CameraConfigRegistry, auto_create_cameras};
+use crate::auto_camera::{CameraConfigRegistry, auto_create_cameras, auto_remove_cameras};
 use crate::interactive_scene::{setup_interactive_scene, rotate_shapes, draw_mesh_intersections};
 use tauri::WebviewWindow;
 
@@ -93,6 +93,8 @@ impl BevyRuntime {
         );
         // Auto-create cameras for dynamically registered viewports
         app.add_systems(Update, auto_create_cameras);
+        // Auto-remove cameras when their viewport is unregistered
+        app.add_systems(Update, auto_remove_cameras);
         // Update viewports, rotate shapes, and draw intersection indicators
         app.add_systems(Update, (
             rotate_shapes,
@@ -113,6 +115,16 @@ impl BevyRuntime {
     pub fn update_without_sleep(&mut self) {
         self.frame_count += 1;
 
+        // Check if the window still exists before updating
+        // This prevents crashes during window shutdown (0x80070578)
+        let world = self.app.world_mut();
+        let has_window = world.contains_non_send::<tauri::WebviewWindow>();
+
+        if !has_window {
+            // Window is destroyed, skip update to prevent crashes
+            return;
+        }
+
         if self.app.plugins_state() != PluginsState::Cleaned {
             if self.app.plugins_state() != PluginsState::Ready {
                 tick_global_task_pools_on_main_thread();
@@ -125,6 +137,7 @@ impl BevyRuntime {
         }));
 
         if let Err(e) = result {
+            // Suppress errors during shutdown (window check may fail race condition)
             eprintln!(
                 "[BEVY ERROR] update_without_sleep: app.update() panicked at frame={}: {:?}",
                 self.frame_count, e
