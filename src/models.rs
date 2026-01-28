@@ -285,3 +285,46 @@ pub struct PingRequest {
 pub struct PingResponse {
     pub value: Option<String>,
 }
+
+// === Runtime State Models ===
+
+/// State information about the Bevy runtime.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeState {
+    /// Whether the runtime is initialized and ready.
+    pub ready: bool,
+    /// Whether the runtime exists (may exist but not ready).
+    pub exists: bool,
+    /// Current frame count.
+    pub frame_count: u64,
+    /// Number of registered viewports.
+    pub viewport_count: usize,
+}
+
+impl RuntimeState {
+    /// Create a new runtime state.
+    pub fn new(
+        ready: bool,
+        exists: bool,
+        frame_count: u64,
+        viewport_count: usize,
+    ) -> Self {
+        Self {
+            ready,
+            exists,
+            frame_count,
+            viewport_count,
+        }
+    }
+
+    /// Create a not-ready state.
+    pub fn not_ready() -> Self {
+        Self {
+            ready: false,
+            exists: false,
+            frame_count: 0,
+            viewport_count: 0,
+        }
+    }
+}

@@ -209,6 +209,48 @@ impl<R: Runtime> Bevy<R> {
     pub fn inject_keyboard_mut(&self, key: &str, pressed: bool) -> Result<()> {
         self.inject_keyboard(key, pressed)
     }
+
+    /// Reset the Bevy runtime, allowing re-initialization after errors.
+    ///
+    /// This will:
+    /// 1. Drop the existing runtime (if any)
+    /// 2. Clear the bevy_ready flag
+    /// 3. Allow init_runtime to be called again
+    ///
+    /// Use this when the runtime has encountered a panic or error
+    /// and needs to be re-initialized.
+    pub fn reset_runtime(&self) -> Result<()> {
+        // Clear the runtime
+        {
+            let mut runtime_guard = self.runtime.lock().unwrap();
+            *runtime_guard = None;
+        }
+
+        // Clear the ready flag
+        *self.bevy_ready.lock().unwrap() = false;
+
+        eprintln!("[BEVY INFO] Runtime has been reset. Call init_bevy to re-initialize.");
+
+        Ok(())
+    }
+
+    /// Get the current runtime state.
+    ///
+    /// Returns information about whether the runtime is ready,
+    /// whether it exists, the current frame count, and viewport count.
+    pub fn get_runtime_state(&self) -> crate::models::RuntimeState {
+        let ready = self.is_ready();
+        let exists = self.has_runtime();
+        let viewport_count = self.viewport_count();
+
+        let frame_count = if let Some(runtime) = self.runtime.lock().unwrap().as_ref() {
+            runtime.frame_count()
+        } else {
+            0
+        };
+
+        crate::models::RuntimeState::new(ready, exists, frame_count, viewport_count)
+    }
 }
 
 /// Frame ticker helper for controlling frame rate in custom event loops.

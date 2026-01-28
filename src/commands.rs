@@ -19,6 +19,16 @@ static FRAME_COUNTER: AtomicU64 = AtomicU64::new(0);
 /// 2. wgpu backend requires operations on the device creation thread
 #[command]
 pub(crate) async fn update_frame<R: Runtime>(app: AppHandle<R>) -> Result<u64> {
+    // Check if the main window still exists before proceeding
+    // This prevents errors when the window is being closed (0x80070578)
+    let window_exists = app.get_webview_window("main").is_some();
+
+    if !window_exists {
+        // Window is closed, return gracefully without updating
+        // This prevents "PostMessage failed" errors during shutdown
+        return Ok(FRAME_COUNTER.fetch_add(1, Ordering::Relaxed));
+    }
+
     let frame = FRAME_COUNTER.fetch_add(1, Ordering::Relaxed);
 
     // Use a channel to communicate between main thread and async context
@@ -226,4 +236,27 @@ pub(crate) async fn init_bevy<R: Runtime>(app: AppHandle<R>) -> Result<()> {
             e
         ))),
     }
+}
+
+/// Reset the Bevy runtime to allow re-initialization after errors.
+///
+/// This command will:
+/// - Drop the existing runtime (if any)
+/// - Clear the bevy_ready flag
+/// - Allow init_bevy to be called again
+///
+/// Use this when the runtime has encountered a panic or error
+/// and needs to be re-initialized.
+#[command]
+pub(crate) async fn reset_runtime<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    app.bevy().reset_runtime()
+}
+
+/// Get the current runtime state.
+///
+/// Returns information about whether the runtime is ready,
+/// whether it exists, the current frame count, and viewport count.
+#[command]
+pub(crate) async fn get_runtime_state<R: Runtime>(app: AppHandle<R>) -> Result<RuntimeState> {
+    Ok(app.bevy().get_runtime_state())
 }
