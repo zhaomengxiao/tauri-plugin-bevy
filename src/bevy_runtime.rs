@@ -18,6 +18,7 @@ use crate::viewport_input::{
     MouseEventType, ViewportInputState,
 };
 use crate::auto_camera::{CameraConfigRegistry, auto_create_cameras, auto_remove_cameras};
+use crate::scene::SceneQueryPlugin;
 use crate::interactive_scene::{setup_interactive_scene, rotate_shapes, draw_mesh_intersections};
 use tauri::WebviewWindow;
 
@@ -85,6 +86,9 @@ impl BevyRuntime {
 
         // Add viewport input plugin for per-viewport input events
         app.add_plugins(ViewportInputPlugin);
+
+        // Add scene query plugin for frontend entity queries
+        app.add_plugins(SceneQueryPlugin);
 
         // Add systems - replace window handle with Tauri window, then setup scene
         app.add_systems(

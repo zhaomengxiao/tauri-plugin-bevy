@@ -38,6 +38,7 @@ mod viewport_input;
 mod window;
 mod auto_camera;
 mod interactive_scene;
+mod scene;
 
 // Re-export key types for users
 pub use bevy_runtime::BevyRuntime;
@@ -48,6 +49,7 @@ pub use viewport_input::{
 };
 pub use auto_camera::{CameraConfigRegistry, DefaultCameraConfig, auto_create_cameras, auto_remove_cameras};
 pub use window::{css_to_physical_pixels, handle_window_factor_change, handle_window_resize, insert_window_handle, physical_to_css_pixels};
+pub use scene::{EntityInfo, ComponentData, SceneQueryCache, SceneQueryPlugin};
 
 // Platform-specific Bevy type
 #[cfg(desktop)]
