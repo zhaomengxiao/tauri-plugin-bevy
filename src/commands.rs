@@ -311,7 +311,7 @@ pub(crate) async fn set_viewport_focus<R: Runtime>(
     app: AppHandle<R>,
     request: SetViewportFocusRequest,
 ) -> Result<()> {
-    app.bevy().set_viewport_focus(Some(request.viewportId))
+    app.bevy().set_viewport_focus(Some(request.viewport_id))
 }
 
 /// Get the current keyboard focus viewport.
