@@ -17,6 +17,9 @@ pub fn init<R: Runtime, C: DeserializeOwned>(
     options: BevyPluginOptions,
 ) -> crate::Result<Bevy<R>> {
     let viewport_registry = SharedViewportRegistry::default();
+    let target_fps = options.target_fps;
+    let app_customizer = options.app_customizer.clone();
+    let target_frame_duration = Duration::from_secs_f64(1.0 / target_fps as f64);
 
     Ok(Bevy {
         app: app.clone(),
@@ -24,6 +27,8 @@ pub fn init<R: Runtime, C: DeserializeOwned>(
         viewport_registry,
         options,
         bevy_ready: Arc::new(Mutex::new(false)),
+        app_customizer,
+        target_frame_duration,
     })
 }
 
@@ -34,6 +39,8 @@ pub struct Bevy<R: Runtime> {
     viewport_registry: SharedViewportRegistry,
     options: BevyPluginOptions,
     bevy_ready: Arc<Mutex<bool>>,
+    app_customizer: Option<crate::SyncAppCustomizer>,
+    target_frame_duration: Duration,
 }
 
 impl<R: Runtime> Bevy<R> {
@@ -74,8 +81,11 @@ impl<R: Runtime> Bevy<R> {
             return Ok(());
         }
 
+        // Take the customizer (can only be used once)
+        let customizer = self.app_customizer.as_ref().and_then(|c| c.take());
+
         let runtime = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            BevyRuntime::new(window, self.viewport_registry.0.clone())
+            BevyRuntime::new(window, self.viewport_registry.0.clone(), customizer)
         })) {
             Ok(r) => r,
             Err(e) => {
@@ -174,7 +184,7 @@ impl<R: Runtime> Bevy<R> {
 
     /// Get the target frame duration.
     pub fn target_frame_duration(&self) -> Duration {
-        Duration::from_secs_f64(1.0 / self.options.target_fps as f64)
+        self.target_frame_duration
     }
 
     /// Get a reference to the app handle.
@@ -439,8 +449,8 @@ impl BevyFrameTicker {
     }
 }
 
-impl From<BevyPluginOptions> for BevyFrameTicker {
-    fn from(options: BevyPluginOptions) -> Self {
+impl From<&BevyPluginOptions> for BevyFrameTicker {
+    fn from(options: &BevyPluginOptions) -> Self {
         Self::new(options.target_fps)
     }
 }

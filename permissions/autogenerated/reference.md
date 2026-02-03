@@ -7,8 +7,16 @@ Default permissions for the Bevy plugin
 - `allow-update-frame`
 - `allow-is-bevy-ready`
 - `allow-init-bevy`
+- `allow-reset-runtime`
+- `allow-get-runtime-state`
 - `allow-set-viewport`
 - `allow-set-viewports-batch`
+- `allow-set-camera-preset`
+- `allow-set-camera-transform`
+- `allow-get-camera-transform`
+- `allow-set-viewport-focus`
+- `allow-get-viewport-focus`
+- `allow-list-entities`
 - `allow-inject-keyboard`
 - `allow-inject-keyboard-viewport`
 - `allow-inject-mouse`
@@ -26,6 +34,58 @@ Default permissions for the Bevy plugin
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`bevy:allow-get-camera-transform`
+
+</td>
+<td>
+
+Enables the get_camera_transform command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`bevy:deny-get-camera-transform`
+
+</td>
+<td>
+
+Denies the get_camera_transform command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`bevy:allow-get-runtime-state`
+
+</td>
+<td>
+
+Enables the get_runtime_state command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`bevy:deny-get-runtime-state`
+
+</td>
+<td>
+
+Denies the get_runtime_state command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>
@@ -49,6 +109,32 @@ Enables the get_viewport_count command without any pre-configured scope.
 <td>
 
 Denies the get_viewport_count command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`bevy:allow-get-viewport-focus`
+
+</td>
+<td>
+
+Enables the get_viewport_focus command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`bevy:deny-get-viewport-focus`
+
+</td>
+<td>
+
+Denies the get_viewport_focus command without any pre-configured scope.
 
 </td>
 </tr>
@@ -186,6 +272,32 @@ Denies the is_bevy_ready command without any pre-configured scope.
 <tr>
 <td>
 
+`bevy:allow-list-entities`
+
+</td>
+<td>
+
+Enables the list_entities command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`bevy:deny-list-entities`
+
+</td>
+<td>
+
+Denies the list_entities command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `bevy:allow-list-viewports`
 
 </td>
@@ -264,6 +376,84 @@ Denies the remove_viewport command without any pre-configured scope.
 <tr>
 <td>
 
+`bevy:allow-reset-runtime`
+
+</td>
+<td>
+
+Enables the reset_runtime command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`bevy:deny-reset-runtime`
+
+</td>
+<td>
+
+Denies the reset_runtime command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`bevy:allow-set-camera-preset`
+
+</td>
+<td>
+
+Enables the set_camera_preset command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`bevy:deny-set-camera-preset`
+
+</td>
+<td>
+
+Denies the set_camera_preset command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`bevy:allow-set-camera-transform`
+
+</td>
+<td>
+
+Enables the set_camera_transform command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`bevy:deny-set-camera-transform`
+
+</td>
+<td>
+
+Denies the set_camera_transform command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `bevy:allow-set-viewport`
 
 </td>
@@ -283,6 +473,32 @@ Enables the set_viewport command without any pre-configured scope.
 <td>
 
 Denies the set_viewport command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`bevy:allow-set-viewport-focus`
+
+</td>
+<td>
+
+Enables the set_viewport_focus command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`bevy:deny-set-viewport-focus`
+
+</td>
+<td>
+
+Denies the set_viewport_focus command without any pre-configured scope.
 
 </td>
 </tr>

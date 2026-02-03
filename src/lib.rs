@@ -37,7 +37,6 @@ mod viewport;
 mod viewport_input;
 mod window;
 mod auto_camera;
-mod interactive_scene;
 mod scene;
 
 // Re-export key types for users
@@ -57,6 +56,35 @@ use desktop::Bevy;
 #[cfg(mobile)]
 use mobile::Bevy;
 
+/// App 自定义回调 - 允许应用在 Bevy 初始化时注册插件
+///
+/// # 约束
+/// Bevy 0.18 不支持运行时动态插件。此回调在 app.finish() 之前调用，
+/// 是应用添加自定义 Bevy 插件和系统的唯一时机。
+pub type AppCustomizer = Box<dyn FnOnce(&mut bevy::prelude::App) + Send + 'static>;
+
+/// Thread-safe wrapper for AppCustomizer
+///
+/// Uses interior mutability (Arc<Mutex>) to allow the customizer to be stored
+/// in Tauri's state management which requires Sync and Clone.
+#[derive(Default, Clone)]
+pub struct SyncAppCustomizer(pub std::sync::Arc<std::sync::Mutex<Option<AppCustomizer>>>);
+
+unsafe impl Sync for SyncAppCustomizer {}
+unsafe impl Send for SyncAppCustomizer {}
+
+impl SyncAppCustomizer {
+    /// Take the customizer out of the wrapper (can only be called once)
+    pub fn take(&self) -> Option<AppCustomizer> {
+        self.0.lock().unwrap().take()
+    }
+
+    /// Create a new wrapper with a customizer
+    pub fn new(customizer: AppCustomizer) -> Self {
+        Self(std::sync::Arc::new(std::sync::Mutex::new(Some(customizer))))
+    }
+}
+
 /// Plugin initialization options.
 pub struct BevyPluginOptions {
     /// Target frame rate (default: 60).
@@ -65,6 +93,12 @@ pub struct BevyPluginOptions {
     pub transparent: bool,
     /// Enable custom event loop integration (default: true).
     pub enable_event_loop_integration: bool,
+    /// Optional callback to customize the Bevy App during initialization.
+    ///
+    /// This is called after core plugins are registered but before
+    /// app.finish() and app.cleanup(). Use this to register custom
+    /// Bevy plugins specific to your application.
+    pub app_customizer: Option<SyncAppCustomizer>,
 }
 
 impl Default for BevyPluginOptions {
@@ -73,6 +107,7 @@ impl Default for BevyPluginOptions {
             target_fps: 60,
             transparent: true,
             enable_event_loop_integration: true,
+            app_customizer: Some(SyncAppCustomizer::default()),
         }
     }
 }
@@ -93,6 +128,31 @@ impl BevyPluginOptions {
     /// Enable or disable event loop integration.
     pub fn with_event_loop_integration(mut self, enabled: bool) -> Self {
         self.enable_event_loop_integration = enabled;
+        self
+    }
+
+    /// Set an App customizer callback.
+    ///
+    /// The callback will be invoked during Bevy initialization,
+    /// allowing you to register custom plugins, systems, and resources.
+    ///
+    /// # Example
+    ///
+    /// ```rust,no_run
+    /// use bevy::prelude::*;
+    ///
+    /// tauri_plugin_bevy::init_with_options(
+    ///     tauri_plugin_bevy::BevyPluginOptions::default()
+    ///         .with_app_customizer(|app: &mut App| {
+    ///             app.add_plugins(MyCustomPlugin);
+    ///         })
+    /// )
+    /// ```
+    pub fn with_app_customizer<F>(mut self, f: F) -> Self
+    where
+        F: FnOnce(&mut bevy::prelude::App) + Send + 'static,
+    {
+        self.app_customizer = Some(SyncAppCustomizer::new(Box::new(f)));
         self
     }
 }

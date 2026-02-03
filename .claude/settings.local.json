@@ -8,7 +8,17 @@
       "Bash(popd:*)",
       "Bash(git add:*)",
       "Bash(git commit:*)",
-      "mcp__acp__Bash"
+      "mcp__acp__Bash",
+      "mcp__web-reader__webReader",
+      "mcp__zread__read_file",
+      "mcp__zread__get_repo_structure",
+      "mcp__zread__search_doc",
+      "Bash(cargo check:*)",
+      "Bash(pnpm build:*)",
+      "Bash(pnpm install:*)",
+      "Bash(cargo build:*)",
+      "Bash(git checkout:*)",
+      "Bash(git merge:*)"
     ],
     "additionalDirectories": [
       "D:\\ClineWorkSpace\\TauriBevyWidget"

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-set-camera-transform"
+description = "Enables the set_camera_transform command without any pre-configured scope."
+commands.allow = ["set_camera_transform"]
+
+[[permission]]
+identifier = "deny-set-camera-transform"
+description = "Denies the set_camera_transform command without any pre-configured scope."
+commands.deny = ["set_camera_transform"]

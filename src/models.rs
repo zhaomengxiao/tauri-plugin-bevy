@@ -485,6 +485,7 @@ pub struct CameraTransformResponse {
 /// Request to set keyboard focus to a specific viewport.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[allow(non_snake_case)]
 pub struct SetViewportFocusRequest {
     /// Viewport ID to receive keyboard focus.
     pub viewportId: String,

@@ -111,7 +111,7 @@ The plugin follows Tauri's standard plugin architecture:
 
 | File | Purpose |
 |------|---------|
-| `src/lib.rs` | Plugin entry point, `BevyExt` trait, command registration |
+| `src/lib.rs` | Plugin entry point, `BevyExt` trait, `AppCustomizer` type, command registration |
 | `src/commands.rs` | Tauri command handlers (async functions invoked from frontend) |
 | `src/desktop.rs` | Desktop implementation with `Bevy<R>` struct and `BevyFrameTicker` |
 | `src/mobile.rs` | Mobile-specific implementation stub |
@@ -123,6 +123,8 @@ The plugin follows Tauri's standard plugin architecture:
 | `src/window.rs` | Window handle bridging between Tauri and Bevy |
 | `src/models.rs` | Serde request/response models |
 | `src/error.rs` | Error types (`Error::Bevy`, `Error::BevyNotReady`, etc.) |
+
+> **Note**: Demo scene code has been moved to `examples/tauri-app/src-tauri/src/bevy_plugin/` to decouple the plugin core from application-specific logic.
 
 ### Key Types and Methods
 
@@ -137,6 +139,7 @@ pub struct Bevy<R: Runtime> {
     viewport_registry: SharedViewportRegistry,
     options: BevyPluginOptions,
     bevy_ready: Arc<Mutex<bool>>,
+    app_customizer: Option<SyncAppCustomizer>,  // For custom Bevy plugins
 }
 ```
 
@@ -161,7 +164,7 @@ pub struct BevyRuntime {
 ```
 
 **Key Methods:**
-- `new<R: Runtime>(window: WebviewWindow<R>, viewport_registry: Arc<Mutex<ViewportRegistry>>) -> Self` - Create with default scene
+- `new<R: Runtime>(window: WebviewWindow<R>, viewport_registry: Arc<Mutex<ViewportRegistry>>, app_customizer: Option<AppCustomizer>) -> Self` - Create runtime with optional app customizer
 - `update_without_sleep(&mut self)` - Update Bevy without internal sleep
 - `handle_window_event(&mut self, event: tauri::WindowEvent)` - Handle window resize/DPI changes
 - `inject_keyboard_input(&mut self, key: &str, pressed: bool)` - Inject keyboard input into Bevy
@@ -388,10 +391,80 @@ pub struct EditorCamera;  // Marker component for cameras that need viewport upd
 2. Frontend calls `initBevy()` command
 3. `init_bevy` command gets the main window and calls `app.bevy().init_runtime(window)`
 4. `init_runtime_internal` creates `BevyRuntime::new()`
-5. Bevy app is built with plugins, systems, and default scene
-6. `app.finish()` and `app.cleanup()` complete initialization
-7. `bevy-ready` event is emitted
-8. Frontend can now register viewports and control rendering
+5. **If `app_customizer` is provided**, it's called before `app.finish()` to register custom plugins and systems
+6. Bevy app is built with core plugins, systems
+7. `app.finish()` and `app.cleanup()` complete initialization
+8. `bevy-ready` event is emitted
+9. Frontend can now register viewports and control rendering
+
+> **Bevy 0.18 Plugin Constraint**: Bevy 0.18 removed support for dynamic plugin loading (deprecated in 0.14, removed in 0.15). All plugins must be registered during app initialization. The `AppCustomizer` callback mechanism provides a way to register application-specific plugins before `app.finish()` is called.
+
+### Custom Bevy Plugins (AppCustomizer) ⭐ NEW
+
+The plugin supports custom Bevy application code through the `AppCustomizer` callback mechanism. This allows applications to register their own Bevy plugins, systems, and resources during initialization.
+
+**Key Types** (in `src/lib.rs`):
+
+```rust
+/// Callback type for customizing the Bevy app during initialization.
+/// Called before app.finish() to allow plugin registration.
+pub type AppCustomizer = Box<dyn FnOnce(&mut bevy::prelude::App) + Send + 'static>;
+
+/// Thread-safe wrapper for AppCustomizer using Arc<Mutex<>>
+#[derive(Default, Clone)]
+pub struct SyncAppCustomizer(pub std::sync::Arc<std::sync::Mutex<Option<AppCustomizer>>>);
+
+pub struct BevyPluginOptions {
+    pub target_fps: u32,
+    pub transparent: bool,
+    pub enable_event_loop_integration: bool,
+    pub app_customizer: Option<SyncAppCustomizer>,  // NEW
+}
+```
+
+**Usage Example**:
+
+In your Tauri app's `src-tauri/src/lib.rs`:
+
+```rust
+mod bevy_plugin;  // Your custom Bevy plugin module
+
+use bevy::prelude::*;
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_bevy::init_with_options(
+            tauri_plugin_bevy::BevyPluginOptions::default()
+                .with_app_customizer(|app: &mut App| {
+                    // Register your custom Bevy plugins here
+                    app.add_plugins(bevy_plugin::MyCustomPlugin);
+                    app.add_systems(Startup, my_setup_system);
+                    app.add_systems(Update, my_update_system);
+                })
+        ))
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
+```
+
+**Creating a Custom Plugin**:
+
+In `src-tauri/src/bevy_plugin/plugin.rs`:
+
+```rust
+use bevy::prelude::*;
+
+pub struct MyCustomPlugin;
+
+impl Plugin for MyCustomPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(Startup, setup_scene);
+        app.add_systems(Update, animate_objects);
+    }
+}
+```
+
+**Thread Safety Note**: The `AppCustomizer` is wrapped in `SyncAppCustomizer` (using `Arc<Mutex<>>`) because the `FnOnce` trait is not `Sync`. This wrapper allows the callback to be safely stored and transferred between threads in the Tauri plugin state.
 
 ### Guest API (TypeScript)
 
@@ -696,6 +769,13 @@ The example app uses Svelte + Vite:
 - References plugin via `file:../../` in `package.json`
 - Changes to plugin require `pnpm build` in root
 - Then `pnpm install` in examples/tauri-app to pick up changes
+
+**Custom Bevy Plugin**: The example app includes a demo Bevy plugin in `src-tauri/src/bevy_plugin/` that demonstrates how to:
+- Create a standard Bevy `Plugin` implementation
+- Register systems for scene setup and updates
+- Integrate with the plugin via `with_app_customizer()`
+
+This serves as a reference for creating your own application-specific Bevy plugins.
 
 ## Common Issues
 

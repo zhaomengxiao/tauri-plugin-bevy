@@ -21,4 +21,5 @@ tauri-build = { version = "2.5.3", default-features = false , features = [] }
 tauri = { version = "2.9.5", features = [] }
 tauri-plugin-bevy = { path = "../../../" }
 log = "0.4"
+bevy = "0.18"
 

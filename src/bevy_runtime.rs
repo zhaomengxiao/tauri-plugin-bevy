@@ -19,7 +19,6 @@ use crate::viewport_input::{
 };
 use crate::auto_camera::{CameraConfigRegistry, auto_create_cameras, auto_remove_cameras};
 use crate::scene::SceneQueryPlugin;
-use crate::interactive_scene::{setup_interactive_scene, rotate_shapes, draw_mesh_intersections};
 use tauri::WebviewWindow;
 
 /// Bevy runtime that manages the Bevy App and provides external frame control.
@@ -40,10 +39,14 @@ unsafe impl Send for BevyRuntime {}
 unsafe impl Sync for BevyRuntime {}
 
 impl BevyRuntime {
-    /// Create a new Bevy runtime with a default scene.
+    /// Create a new Bevy runtime.
+    ///
+    /// The `app_customizer` callback is invoked after core plugins are registered
+    /// but before app.finish() and app.cleanup(). Use this to register custom plugins.
     pub fn new<R: Runtime>(
         window: WebviewWindow<R>,
         viewport_registry: Arc<std::sync::Mutex<crate::viewport::ViewportRegistry>>,
+        app_customizer: Option<crate::AppCustomizer>,
     ) -> Self {
         let mut app = App::new();
 
@@ -90,21 +93,20 @@ impl BevyRuntime {
         // Add scene query plugin for frontend entity queries
         app.add_plugins(SceneQueryPlugin);
 
-        // Add systems - replace window handle with Tauri window, then setup scene
-        app.add_systems(
-            Startup,
-            (crate::window::replace_window_handle, setup_interactive_scene),
-        );
+        // Add systems - replace window handle with Tauri window
+        app.add_systems(Startup, crate::window::replace_window_handle);
         // Auto-create cameras for dynamically registered viewports
         app.add_systems(Update, auto_create_cameras);
         // Auto-remove cameras when their viewport is unregistered
         app.add_systems(Update, auto_remove_cameras);
-        // Update viewports, rotate shapes, and draw intersection indicators
-        app.add_systems(Update, (
-            rotate_shapes,
-            draw_mesh_intersections,
-            crate::viewport::update_viewport,
-        ));
+        // Update viewports
+        app.add_systems(Update, crate::viewport::update_viewport);
+
+        // Call the app customizer if provided
+        // This allows applications to register custom plugins
+        if let Some(customizer) = app_customizer {
+            customizer(&mut app);
+        }
 
         app.finish();
         app.cleanup();

@@ -4204,6 +4204,7 @@ fn main() {
 | `target_fps` | `u32` | 60 | 目标帧率 |
 | `transparent` | `bool` | true | 窗口是否透明 |
 | `enable_event_loop_integration` | `bool` | true | 是否启用事件循环集成 |
+| `app_customizer` | `Option<SyncAppCustomizer>` | `None` | **应用自定义回调** ⭐ NEW |
 
 ### 性能优化设置
 
@@ -4700,30 +4701,97 @@ pnpm tauri dev
 
 ## 高级主题
 
-### 自定义 Bevy 应用
+### 自定义 Bevy 应用 ⭐ 更新
 
-插件默认提供一个基础场景，但你可以自定义 Bevy 应用。
+插件核心只负责窗口同步和交互事件注入。**3D 场景由应用自行创建**。
 
-**注意**: 这需要修改插件的 Rust 代码。查看 `src/bevy_runtime.rs` 中的 `setup_default_scene` 函数。
+#### 使用 `with_app_customizer()` 注册自定义插件
 
-### 扩展插件
-
-#### 添加自定义系统
+在 Rust 端通过回调函数注册你的 Bevy 插件：
 
 ```rust
-// 在 src/bevy_runtime.rs 中
-fn setup_custom_systems(mut commands: Commands) {
-    // 你的自定义系统设置
-}
+use tauri_plugin_bevy::{init_with_options, BevyPluginOptions};
+use bevy::prelude::*;
 
-// 在 new() 中添加
-fn new<R: Runtime>(...) -> Self {
-    let mut app = App::new();
-    // ...
-    app.add_startup_system(setup_custom_systems);
-    // ...
+fn main() {
+    tauri::Builder::default()
+        .plugin(init_with_options(
+            BevyPluginOptions::default()
+                .with_app_customizer(|app: &mut App| {
+                    // 在这里注册你的 Bevy 插件
+                    app.add_plugins(MyCustomPlugin);
+                    app.add_startup_system(setup_my_scene);
+                })
+        ))
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
 }
 ```
+
+**重要约束**:
+- Bevy 0.18 **不支持运行时动态插件**
+- `with_app_customizer()` 回调在 `app.finish()` **之前**调用
+- 这是添加自定义插件的**唯一时机**
+
+#### 创建自定义 Bevy 插件
+
+在你的应用中创建标准的 Bevy Plugin：
+
+```rust
+// src-tauri/src/my_plugin.rs
+use bevy::prelude::*;
+
+pub struct MyScenePlugin;
+
+impl Plugin for MyScenePlugin {
+    fn build(&self, app: &mut App) {
+        // 注册启动系统
+        app.add_systems(Startup, setup_scene);
+
+        // 注册更新系统
+        app.add_systems(Update, my_animation_system);
+    }
+}
+
+fn setup_scene(mut commands: Commands) {
+    // 创建你的 3D 场景
+    commands.spawn((
+        Mesh3d(default()),
+        MeshMaterial3d(Color::WHITE),
+        Transform::from_xyz(0.0, 0.0, 0.0),
+    ));
+}
+
+fn my_animation_system(time: Res<Time>) {
+    // 你的动画逻辑
+}
+```
+
+然后在 `main.rs` 中注册：
+
+```rust
+mod my_plugin;
+
+tauri_plugin_bevy::init_with_options(
+    BevyPluginOptions::default()
+        .with_app_customizer(|app: &mut App| {
+            app.add_plugins(my_plugin::MyScenePlugin);
+        })
+)
+```
+
+#### 完整示例：Demo 场景插件
+
+查看 `examples/tauri-app/src-tauri/src/bevy_plugin/` 获取完整的示例：
+
+```
+examples/tauri-app/src-tauri/src/bevy_plugin/
+├── mod.rs
+├── plugin.rs       # DemoScenePlugin 实现
+└── demo_scene.rs  # 场景创建逻辑
+```
+
+### 扩展插件
 
 ### 贡献指南
 
