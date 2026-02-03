@@ -13,6 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   - [Auto Camera System](#auto-camera-system)
   - [Data Flow Diagram](#data-flow-diagram)
   - [Scene Query API](#scene-query-api) ⭐ NEW
+  - [Keyboard Camera Control System](#keyboard-camera-control-system) ⭐ NEW
 - [Adding New Commands](#adding-new-commands)
 - [Debug Logging](#debug-logging)
 - [Permissions](#permissions)
@@ -46,6 +47,7 @@ Tauri Plugin bevy is a cross-platform Tauri 2.x plugin that integrates Bevy game
 - **Keyboard input forwarding**: Forward keyboard events from frontend to Bevy
 - **Mouse input/picking**: Per-viewport mouse interactions (hover, click, drag)
 - **Keyboard focus management**: Control which viewport receives keyboard input ⭐ NEW
+- **Keyboard camera control**: WASD-style camera movement with mouse drag rotation ⭐ NEW
 - **Camera management API**: Frontend control over camera presets and transforms ⭐ NEW
 - **Scene query API**: Query and list Bevy entities from the frontend ⭐ NEW
 - **Auto camera lifecycle**: Automatically create and cleanup cameras for viewports ⭐ NEW
@@ -724,6 +726,107 @@ const entity = await scene.getById('123')
 - Entity picker for editor tools
 - Runtime debugging and inspection
 - Entity search functionality
+
+### Keyboard Camera Control System ⭐ NEW
+
+The plugin includes a keyboard-controlled camera system for WASD-style camera movement and mouse drag rotation. This demonstrates how to create interactive camera controls in multi-viewport scenarios.
+
+**Key Components:**
+
+| Component | Location | Purpose |
+|-----------|----------|---------|
+| `KeyboardControlled` | `examples/tauri-app/src-tauri/src/bevy_plugin/keyboard_camera.rs` | Marker component for keyboard-controllable cameras |
+| `CameraRotationState` | `examples/tauri-app/src-tauri/src/bevy_plugin/keyboard_camera.rs` | Resource tracking mouse drag state |
+| `KeyboardCameraPlugin` | `examples/tauri-app/src-tauri/src/bevy_plugin/keyboard_camera.rs` | Plugin registering keyboard camera systems |
+| `move_keyboard_controlled_cameras` | `examples/tauri-app/src-tauri/src/bevy_plugin/keyboard_camera.rs` | System for WASD movement |
+| `rotate_keyboard_controlled_cameras` | `examples/tauri-app/src-tauri/src/bevy_plugin/keyboard_camera.rs` | System for mouse drag rotation |
+
+**Controls:**
+
+| Key | Action |
+|-----|--------|
+| **W** | Move forward |
+| **S** | Move backward |
+| **A** | Move left |
+| **D** | Move right |
+| **Q** | Move down |
+| **E** | Move up |
+| **Shift** | Sprint (3x speed) |
+| **Left-click + Drag** | Rotate camera |
+
+**How It Works:**
+
+1. The `add_keyboard_controlled_to_cameras` system automatically adds the `KeyboardControlled` component to all cameras with the `EditorCamera` marker
+2. The `move_keyboard_controlled_cameras` system reads the global `ButtonInput<KeyCode>` resource and moves cameras based on WASD/QE keys
+3. Only the camera with keyboard focus (from `ViewportInputState::keyboard_focus`) responds to keyboard input
+4. The `rotate_keyboard_controlled_cameras` system reads mouse drag events from `ViewportInputState` and rotates the focused camera
+
+**Implementation Example:**
+
+```rust
+// In your custom Bevy plugin
+use bevy::prelude::*;
+use tauri_plugin_bevy::{ViewportInputState, ViewportId, EditorCamera};
+
+pub struct KeyboardControlled {
+    pub speed: f32,
+    pub enable_rotation: bool,
+}
+
+fn move_keyboard_controlled_cameras(
+    time: Res<Time>,
+    keyboard: Res<ButtonInput<KeyCode>>,
+    input_state: Res<ViewportInputState>,
+    mut cameras: Query<(&ViewportId, &mut Transform, &KeyboardControlled)>,
+) {
+    let dt = time.delta_secs();
+    let focused_viewport = input_state.get_keyboard_focus();
+
+    for (viewport_id, mut transform, controller) in cameras.iter_mut() {
+        // Only move if this viewport has focus
+        if focused_viewport.map(|v| v != &viewport_id.0).unwrap_or(true) {
+            continue;
+        }
+
+        // Calculate movement direction from WASD keys
+        let mut move_dir = Vec3::ZERO;
+        if keyboard.pressed(KeyCode::KeyW) { move_dir.z -= 1.0; }
+        if keyboard.pressed(KeyCode::KeyS) { move_dir.z += 1.0; }
+        if keyboard.pressed(KeyCode::KeyA) { move_dir.x -= 1.0; }
+        if keyboard.pressed(KeyCode::KeyD) { move_dir.x += 1.0; }
+
+        if move_dir != Vec3::ZERO {
+            let forward = transform.forward();
+            let right = transform.right();
+            let movement = forward * move_dir.z + right * move_dir.x;
+            transform.translation += movement.normalize() * controller.speed * dt;
+        }
+    }
+}
+```
+
+**Frontend Integration:**
+
+```typescript
+import { createBevyIntegration } from 'tauri-plugin-bevy-api'
+
+const bevy = await createBevyIntegration()
+
+// Register viewport
+bevy.viewports.registerViewport('main', viewportElement)
+bevy.mouseInput.attachViewportMouseListeners('main', viewportElement)
+
+// Attach global keyboard listeners
+bevy.input.attachKeyboardListeners()
+
+// Set initial focus to main viewport
+bevy.input.setViewportFocus('main')
+
+// Click to change focus
+viewportElement.addEventListener('click', () => {
+  bevy.input.setViewportFocus('main')
+})
+```
 
 ---
 

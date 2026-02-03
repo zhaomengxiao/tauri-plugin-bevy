@@ -5,6 +5,7 @@
 
 use bevy::prelude::*;
 use crate::bevy_plugin::demo_scene::{setup_interactive_scene, rotate_shapes, draw_mesh_intersections};
+use crate::bevy_plugin::keyboard_camera::KeyboardCameraPlugin;
 
 /// Demo scene plugin implementing standard Bevy Plugin trait.
 ///
@@ -14,6 +15,9 @@ pub struct DemoScenePlugin;
 
 impl Plugin for DemoScenePlugin {
     fn build(&self, app: &mut App) {
+        // Register the keyboard camera plugin for WASD movement
+        app.add_plugins(KeyboardCameraPlugin);
+
         // Register startup system to create the scene
         app.add_systems(Startup, setup_interactive_scene);
 

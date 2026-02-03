@@ -14,6 +14,7 @@
   let status = 'Initializing...'
   let viewportCount = 0
   let viewportIds = []
+  let focusedViewport = 'main'
 
   // Viewport element references
   let mainViewportRef = null
@@ -35,19 +36,42 @@
       if (mainViewportRef) {
         bevy.viewports.registerViewport('main', mainViewportRef)
         bevy.mouseInput.attachViewportMouseListeners('main', mainViewportRef)
+        // Set main viewport as focused by clicking on it
+        mainViewportRef.addEventListener('click', () => {
+          focusedViewport = 'main'
+          bevy.input.setViewportFocus('main')
+        })
       }
       if (pipViewportRef) {
         bevy.viewports.registerViewport('pip', pipViewportRef)
         bevy.mouseInput.attachViewportMouseListeners('pip', pipViewportRef)
+        pipViewportRef.addEventListener('click', () => {
+          focusedViewport = 'pip'
+          bevy.input.setViewportFocus('pip')
+        })
       }
       if (sidebarViewportRef) {
         bevy.viewports.registerViewport('sidebar', sidebarViewportRef)
         bevy.mouseInput.attachViewportMouseListeners('sidebar', sidebarViewportRef)
+        sidebarViewportRef.addEventListener('click', () => {
+          focusedViewport = 'sidebar'
+          bevy.input.setViewportFocus('sidebar')
+        })
       }
       if (bottomViewportRef) {
         bevy.viewports.registerViewport('bottom', bottomViewportRef)
         bevy.mouseInput.attachViewportMouseListeners('bottom', bottomViewportRef)
+        bottomViewportRef.addEventListener('click', () => {
+          focusedViewport = 'bottom'
+          bevy.input.setViewportFocus('bottom')
+        })
       }
+
+      // Attach global keyboard listeners for camera control
+      bevy.input.attachKeyboardListeners()
+
+      // Set initial focus to main viewport
+      bevy.input.setViewportFocus('main')
 
       // Update status
       viewportCount = await getViewportCount()
@@ -80,6 +104,7 @@
   // Cleanup on component destroy
   onDestroy(() => {
     if (bevy) {
+      bevy.input.detachKeyboardListeners()
       bevy.mouseInput.detachAll()
       bevy.viewports.destroy()
     }
@@ -150,6 +175,32 @@
       <li>Resize the window to see viewports automatically adjust</li>
       <li>This demo supports <strong>dynamic viewport count</strong> - add more anytime!</li>
     </ul>
+
+    <h3>Keyboard Camera Controls</h3>
+    <div class="keyboard-controls">
+      <div class="control-group">
+        <strong>Movement:</strong>
+        <span class="key">W</span> Forward
+        <span class="key">S</span> Backward
+        <span class="key">A</span> Left
+        <span class="key">D</span> Right
+        <span class="key">Q</span> Down
+        <span class="key">E</span> Up
+      </div>
+      <div class="control-group">
+        <strong>Modifiers:</strong>
+        <span class="key">Shift</span> Sprint (3x speed)
+      </div>
+      <div class="control-group">
+        <strong>Rotation:</strong>
+        Left-click + Drag in viewport
+      </div>
+      <div class="control-group">
+        <strong>Focus:</strong>
+        Click a viewport to give it keyboard focus
+        <br><em>Current focus: <span class="focus-indicator">{focusedViewport}</span></em>
+      </div>
+    </div>
   </div>
 </main>
 
@@ -281,5 +332,37 @@
     margin: 5px 0;
     font-size: 14px;
     color: #94a3b8;
+  }
+
+  .keyboard-controls {
+    margin-top: 15px;
+    padding-top: 15px;
+    border-top: 1px solid #334155;
+  }
+
+  .control-group {
+    margin: 10px 0;
+    font-size: 14px;
+    color: #94a3b8;
+  }
+
+  .key {
+    display: inline-block;
+    background: #1e293b;
+    border: 1px solid #475569;
+    border-radius: 4px;
+    padding: 2px 8px;
+    margin: 0 4px;
+    font-family: monospace;
+    font-size: 12px;
+    color: #f1f5f9;
+    min-width: 24px;
+    text-align: center;
+  }
+
+  .focus-indicator {
+    color: #4ade80;
+    font-weight: bold;
+    font-family: monospace;
   }
 </style>

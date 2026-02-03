@@ -170,20 +170,32 @@ impl BevyRuntime {
         }
     }
 
+    /// Convert a frontend key string to a Bevy KeyCode.
+    ///
+    /// This helper function extracts the common keyboard mapping logic
+    /// used by both `inject_keyboard_input` and `inject_keyboard_viewport`.
+    fn parse_key_code(key: &str) -> Option<KeyCode> {
+        let key_code = match key {
+            "KeyW" | "w" | "W" => KeyCode::KeyW,
+            "KeyA" | "a" | "A" => KeyCode::KeyA,
+            "KeyS" | "s" | "S" => KeyCode::KeyS,
+            "KeyD" | "d" | "D" => KeyCode::KeyD,
+            "KeyQ" | "q" | "Q" => KeyCode::KeyQ,
+            "KeyE" | "e" | "E" => KeyCode::KeyE,
+            "Space" | " " => KeyCode::Space,
+            "Enter" => KeyCode::Enter,
+            "Escape" | "Esc" => KeyCode::Escape,
+            "ShiftLeft" | "Shift" => KeyCode::ShiftLeft,
+            "ControlLeft" | "Control" => KeyCode::ControlLeft,
+            "AltLeft" | "Alt" => KeyCode::AltLeft,
+            _ => return None,
+        };
+        Some(key_code)
+    }
+
     /// Inject keyboard input into Bevy from the frontend.
     pub fn inject_keyboard_input(&mut self, key: &str, pressed: bool) {
-        let key_code = match key {
-            "KeyW" | "w" | "W" => Some(KeyCode::KeyW),
-            "KeyA" | "a" | "A" => Some(KeyCode::KeyA),
-            "KeyS" | "s" | "S" => Some(KeyCode::KeyS),
-            "KeyD" | "d" | "D" => Some(KeyCode::KeyD),
-            "Space" | " " => Some(KeyCode::Space),
-            "Enter" => Some(KeyCode::Enter),
-            "Escape" | "Esc" => Some(KeyCode::Escape),
-            _ => None,
-        };
-
-        if let Some(key_code) = key_code {
+        if let Some(key_code) = Self::parse_key_code(key) {
             let world = self.app.world_mut();
             let mut button_input = world.resource_mut::<ButtonInput<KeyCode>>();
             if pressed {
@@ -197,15 +209,9 @@ impl BevyRuntime {
     /// Inject keyboard input for a specific viewport.
     /// This sends a ViewportKeyboardEvent that can be processed by systems.
     pub fn inject_keyboard_viewport(&mut self, key: &str, pressed: bool, viewport_id: &str) {
-        let key_code = match key {
-            "KeyW" | "w" | "W" => KeyCode::KeyW,
-            "KeyA" | "a" | "A" => KeyCode::KeyA,
-            "KeyS" | "s" | "S" => KeyCode::KeyS,
-            "KeyD" | "d" | "D" => KeyCode::KeyD,
-            "Space" | " " => KeyCode::Space,
-            "Enter" => KeyCode::Enter,
-            "Escape" | "Esc" => KeyCode::Escape,
-            _ => return,
+        let key_code = match Self::parse_key_code(key) {
+            Some(kc) => kc,
+            None => return,
         };
 
         // Create the keyboard event

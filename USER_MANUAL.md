@@ -35,9 +35,10 @@
   - [示例 2：多视口布局](#示例-2多视口布局)
   - [示例 3：动态视口管理](#示例-3动态视口管理)
   - [示例 4：键盘输入控制](#示例-4键盘输入控制)
-  - [示例 5：自定义相机配置](#示例-5自定义相机配置)
-  - [示例 6：相机管理 API](#示例-6相机管理-api) ⭐ NEW
-  - [示例 7：场景查询](#示例-7场景查询) ⭐ NEW
+  - [示例 5：键盘控制相机](#示例-5键盘控制相机) ⭐ NEW
+  - [示例 6：自定义相机配置](#示例-6自定义相机配置)
+  - [示例 7：相机管理 API](#示例-7相机管理-api) ⭐ NEW
+  - [示例 8：场景查询](#示例-8场景查询) ⭐ NEW
 - [配置选项](#配置选项)
   - [BevyPluginOptions](#bevypluginoptions)
   - [性能优化设置](#性能优化设置)
@@ -3945,7 +3946,364 @@ export default App
 
 ---
 
-### 示例 5：自定义相机配置
+### 示例 5：键盘控制相机 ⭐ NEW
+
+演示如何使用键盘控制相机移动和旋转，支持多视口场景下的焦点切换。
+
+**控制说明：**
+- **WASD** - 前后左右移动
+- **Q/E** - 上下移动
+- **Shift** - 加速移动（3倍速）
+- **鼠标拖拽** - 旋转相机视角
+- **点击视口** - 切换键盘焦点
+
+```svelte
+<script>
+  import { onMount, onDestroy } from 'svelte'
+  import { createBevyIntegration } from 'tauri-plugin-bevy-api'
+
+  let bevy = null
+  let ready = false
+  let focusedViewport = 'main'
+  let status = '初始化中...'
+
+  // 视口元素引用
+  let mainViewportRef = null
+  let pipViewportRef = null
+
+  onMount(async () => {
+    try {
+      // 创建 Bevy 集成
+      bevy = await createBevyIntegration()
+      ready = bevy.ready
+      status = ready ? 'Bevy 就绪！' : 'Bevy 初始化中...'
+
+      // 注册主视口
+      if (mainViewportRef) {
+        bevy.viewports.registerViewport('main', mainViewportRef)
+        bevy.mouseInput.attachViewportMouseListeners('main', mainViewportRef)
+        // 点击设置焦点
+        mainViewportRef.addEventListener('click', () => {
+          focusedViewport = 'main'
+          bevy.input.setViewportFocus('main')
+        })
+      }
+
+      // 注册 PIP 视口
+      if (pipViewportRef) {
+        bevy.viewports.registerViewport('pip', pipViewportRef)
+        bevy.mouseInput.attachViewportMouseListeners('pip', pipViewportRef)
+        pipViewportRef.addEventListener('click', () => {
+          focusedViewport = 'pip'
+          bevy.input.setViewportFocus('pip')
+        })
+      }
+
+      // 附加全局键盘监听器
+      bevy.input.attachKeyboardListeners()
+
+      // 设置初始焦点
+      await bevy.input.setViewportFocus('main')
+
+      status = '准备就绪！使用 WASD 移动，Shift 加速，鼠标拖拽旋转'
+    } catch (err) {
+      status = `错误: ${err?.message || err?.toString() || '未知错误'}`
+      console.error('[App] Bevy 初始化失败:', err)
+    }
+  })
+
+  onDestroy(() => {
+    if (bevy) {
+      bevy.input.detachKeyboardListeners()
+      bevy.mouseInput.detachAll()
+      bevy.viewports.destroy()
+    }
+  })
+</script>
+
+<div class="container">
+  <header>
+    <h1>键盘控制相机演示</h1>
+    <p class="status">{status}</p>
+  </header>
+
+  <div class="controls-info">
+    <h3>控制说明</h3>
+    <div class="control-grid">
+      <div class="control-item">
+        <span class="key">W</span>
+        <span class="key">S</span>
+        <span>前进 / 后退</span>
+      </div>
+      <div class="control-item">
+        <span class="key">A</span>
+        <span class="key">D</span>
+        <span>左移 / 右移</span>
+      </div>
+      <div class="control-item">
+        <span class="key">Q</span>
+        <span class="key">E</span>
+        <span>下降 / 上升</span>
+      </div>
+      <div class="control-item">
+        <span class="key">Shift</span>
+        <span>加速移动</span>
+      </div>
+      <div class="control-item">
+        <span class="mouse">🖱️ 拖拽</span>
+        <span>旋转视角</span>
+      </div>
+    </div>
+
+    <div class="focus-info">
+      <strong>当前焦点：</strong>
+      <span class="focus-indicator">{focusedViewport}</span>
+    </div>
+    <p class="hint">点击视口切换焦点，只有焦点视口响应键盘输入</p>
+  </div>
+
+  <div class="viewport-grid">
+    <!-- 主视口 -->
+    <div class="viewport-container main">
+      <h3>主视口 (main)</h3>
+      <div
+        bind:this={mainViewportRef}
+        class="bevy-viewport {focusedViewport === 'main' ? 'focused' : ''}"
+        style="width: 100%; height: 400px; background: transparent;"
+      ></div>
+    </div>
+
+    <!-- PIP 视口 -->
+    <div class="viewport-container pip">
+      <h3>PIP 视口 (pip)</h3>
+      <div
+        bind:this={pipViewportRef}
+        class="bevy-viewport {focusedViewport === 'pip' ? 'focused' : ''}"
+        style="width: 200px; height: 150px; background: transparent;"
+      ></div>
+    </div>
+  </div>
+</div>
+
+<style>
+  :global(body) {
+    background: transparent;
+    margin: 0;
+    padding: 0;
+  }
+
+  :global(html) {
+    background: transparent;
+  }
+
+  .container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 20px;
+    font-family: system-ui, -apple-system, sans-serif;
+    color: #eee;
+    background: transparent;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 20px;
+  }
+
+  header h1 {
+    font-size: 24px;
+    margin: 0 0 10px 0;
+  }
+
+  .status {
+    font-size: 14px;
+    color: #4ade80;
+    background: rgba(0, 0, 0, 0.3);
+    padding: 8px 16px;
+    border-radius: 4px;
+    display: inline-block;
+  }
+
+  .controls-info {
+    background: rgba(255, 255, 255, 0.05);
+    padding: 20px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+  }
+
+  .controls-info h3 {
+    margin-top: 0;
+    margin-bottom: 15px;
+  }
+
+  .control-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 15px;
+    margin-bottom: 20px;
+  }
+
+  .control-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .key {
+    display: inline-block;
+    background: #1e293b;
+    border: 1px solid #475569;
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-family: monospace;
+    font-size: 12px;
+    color: #f1f5f9;
+    min-width: 28px;
+    text-align: center;
+  }
+
+  .mouse {
+    padding: 4px 8px;
+    background: #1e293b;
+    border: 1px solid #475569;
+    border-radius: 4px;
+    font-size: 14px;
+  }
+
+  .focus-info {
+    margin-bottom: 10px;
+    font-size: 16px;
+  }
+
+  .focus-indicator {
+    color: #4ade80;
+    font-weight: bold;
+    font-family: monospace;
+    padding: 2px 8px;
+    background: rgba(74, 222, 128, 0.1);
+    border-radius: 4px;
+  }
+
+  .hint {
+    margin: 0;
+    font-size: 14px;
+    color: #94a3b8;
+  }
+
+  .viewport-grid {
+    display: grid;
+    grid-template-columns: 1fr 220px;
+    gap: 20px;
+  }
+
+  .viewport-container h3 {
+    margin: 0 0 10px 0;
+    font-size: 16px;
+    color: #94a3b8;
+  }
+
+  .bevy-viewport {
+    border: 2px solid #334155;
+    border-radius: 8px;
+    overflow: hidden;
+    background: transparent;
+    transition: border-color 0.2s;
+  }
+
+  .bevy-viewport.focused {
+    border-color: #4ade80;
+    box-shadow: 0 0 10px rgba(74, 222, 128, 0.3);
+  }
+</style>
+```
+
+**后端实现** (在你的 Bevy 插件中)：
+
+```rust
+// 在 src-tauri/src/bevy_plugin/keyboard_camera.rs
+
+use bevy::prelude::*;
+use bevy::input::keyboard::KeyCode;
+use tauri_plugin_bevy::{ViewportInputState, ViewportId, EditorCamera};
+
+/// 移动速度（单位/秒）
+const MOVE_SPEED: f32 = 5.0;
+
+/// 加速倍数
+const SPRINT_MULTIPLIER: f32 = 3.0;
+
+/// 键盘控制相机标记组件
+#[derive(Component)]
+pub struct KeyboardControlled {
+    pub speed: f32,
+    pub enable_rotation: bool,
+}
+
+impl Default for KeyboardControlled {
+    fn default() -> Self {
+        Self {
+            speed: MOVE_SPEED,
+            enable_rotation: true,
+        }
+    }
+}
+
+/// 键盘移动相机系统
+pub fn move_keyboard_controlled_cameras(
+    time: Res<Time>,
+    keyboard: Res<ButtonInput<KeyCode>>,
+    input_state: Res<ViewportInputState>,
+    mut cameras: Query<(&ViewportId, &mut Transform, &KeyboardControlled)>,
+) {
+    let dt = time.delta_secs();
+    let focused_viewport = input_state.get_keyboard_focus();
+
+    // 获取加速状态
+    let speed_boost = if keyboard.pressed(KeyCode::ShiftLeft)
+        || keyboard.pressed(KeyCode::ShiftRight) {
+        SPRINT_MULTIPLIER
+    } else {
+        1.0
+    };
+
+    for (viewport_id, mut transform, controller) in cameras.iter_mut() {
+        // 只有焦点的视口才响应键盘
+        if focused_viewport.map(|v| v != &viewport_id.0).unwrap_or(true) {
+            continue;
+        }
+
+        // 计算移动方向
+        let mut move_dir = Vec3::ZERO;
+        if keyboard.pressed(KeyCode::KeyW) { move_dir.z -= 1.0; }
+        if keyboard.pressed(KeyCode::KeyS) { move_dir.z += 1.0; }
+        if keyboard.pressed(KeyCode::KeyA) { move_dir.x -= 1.0; }
+        if keyboard.pressed(KeyCode::KeyD) { move_dir.x += 1.0; }
+        if keyboard.pressed(KeyCode::KeyQ) { move_dir.y -= 1.0; }
+        if keyboard.pressed(KeyCode::KeyE) { move_dir.y += 1.0; }
+
+        if move_dir != Vec3::ZERO {
+            let forward_flat = Vec3::new(transform.forward().x, 0.0, transform.forward().z).normalize();
+            let right = transform.right();
+            let up = transform.up();
+
+            let movement = forward_flat * move_dir.z + right * move_dir.x + up * move_dir.y;
+            transform.translation += movement.normalize() * controller.speed * speed_boost * dt;
+        }
+    }
+}
+```
+
+**功能**:
+- ✓ WASD 水平移动相机
+- ✓ Q/E 垂直移动相机
+- ✓ Shift 加速移动
+- ✓ 鼠标拖拽旋转视角
+- ✓ 多视口焦点切换
+- ✓ 只有焦点视口响应键盘输入
+
+---
+
+### 示例 7：自定义相机配置
 
 演示如何为不同视口配置不同的相机预设。
 
