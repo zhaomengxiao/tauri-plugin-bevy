@@ -47,7 +47,7 @@ pub use viewport_input::{
     ViewportMouseButton, MouseEventType, viewport_to_world_ray, point_in_viewport, window_to_viewport_coords
 };
 pub use auto_camera::{CameraConfigRegistry, DefaultCameraConfig, auto_create_cameras, auto_remove_cameras};
-pub use window::{css_to_physical_pixels, handle_window_factor_change, handle_window_resize, insert_window_handle, physical_to_css_pixels};
+pub use window::{css_to_physical_pixels, handle_window_factor_change, handle_window_resize, physical_to_css_pixels, replace_window_handle};
 pub use scene::{EntityInfo, ComponentData, SceneQueryCache, SceneQueryPlugin};
 
 // Platform-specific Bevy type

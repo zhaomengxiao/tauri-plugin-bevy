@@ -32,28 +32,6 @@ pub fn replace_window_handle(
     }
 }
 
-/// Insert the Tauri window handle into Bevy's window entity.
-///
-/// This system runs at startup and extracts the raw window handle from the
-/// Tauri WebviewWindow, making it available to Bevy's rendering system.
-pub fn insert_window_handle(
-    mut commands: Commands,
-    query: Query<(Entity, Option<&'static RawHandleWrapperHolder>)>,
-    tauri_window: NonSend<WebviewWindow>,
-) {
-    let window_wrapper = WindowWrapper::new(tauri_window.clone());
-
-    for (entity, handle_holder) in query.iter() {
-        if let Ok(handle_wrapper) = RawHandleWrapper::new(&window_wrapper) {
-            commands.entity(entity).insert(handle_wrapper.clone());
-
-            if let Some(handle_holder) = handle_holder {
-                *handle_holder.0.lock().unwrap() = Some(handle_wrapper);
-            }
-        }
-    }
-}
-
 /// Handle window resize events from Tauri.
 ///
 /// Sends WindowResized events to Bevy to update the internal window resolution.
