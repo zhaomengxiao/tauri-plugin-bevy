@@ -237,39 +237,6 @@ impl MouseInput {
     }
 }
 
-// === Bevy Options ===
-
-/// Configuration options for the Bevy plugin.
-#[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BevyOptions {
-    /// Target frame rate (default: 60).
-    pub target_fps: Option<u32>,
-    /// Whether the window should be transparent (default: true).
-    pub transparent: Option<bool>,
-    /// Whether to enable the Bevy UI plugin (default: false).
-    pub enable_ui: Option<bool>,
-    /// Whether to enable the Bevy audio plugin (default: false).
-    pub enable_audio: Option<bool>,
-    /// Whether to enable the Bevy animation plugin (default: false).
-    pub enable_animation: Option<bool>,
-    /// Whether to enable the Bevy GLTF plugin (default: false).
-    pub enable_gltf: Option<bool>,
-}
-
-impl Default for BevyOptions {
-    fn default() -> Self {
-        Self {
-            target_fps: Some(60),
-            transparent: Some(true),
-            enable_ui: Some(false),
-            enable_audio: Some(false),
-            enable_animation: Some(false),
-            enable_gltf: Some(false),
-        }
-    }
-}
-
 // === Legacy (for compatibility) ===
 
 /// Legacy ping request (kept for compatibility).

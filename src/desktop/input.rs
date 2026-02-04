@@ -69,9 +69,4 @@ impl<R: tauri::Runtime> super::Bevy<R> {
             Err(crate::Error::BevyNotReady)
         }
     }
-
-    /// Inject keyboard input (legacy method, now same as inject_keyboard).
-    pub fn inject_keyboard_mut(&self, key: &str, pressed: bool) -> Result<()> {
-        self.inject_keyboard(key, pressed)
-    }
 }

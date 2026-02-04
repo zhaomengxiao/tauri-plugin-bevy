@@ -2949,36 +2949,6 @@ for (const entity of entities) {
 
 ---
 
-#### BevyOptions
-
-Bevy 插件配置选项（在 Rust 端使用）。
-
-```typescript
-interface BevyOptions {
-  /** 目标帧率（默认：60） */
-  targetFps?: number;
-
-  /** 窗口是否应该透明（默认：true） */
-  transparent?: boolean;
-
-  /** 是否启用 Bevy UI 插件（默认：false） */
-  enableUi?: boolean;
-
-  /** 是否启用 Bevy 音频插件（默认：false） */
-  enableAudio?: boolean;
-
-  /** 是否启用 Bevy 动画插件（默认：false） */
-  enableAnimation?: boolean;
-
-  /** 是否启用 Bevy GLTF 插件（默认：false） */
-  enableGltf?: boolean;
-}
-```
-
-**注意**: 这些选项在插件初始化时配置，不在 JavaScript API 中直接使用。
-
----
-
 #### BevyIntegration
 
 由 `createBevyIntegration` 返回的集成对象。

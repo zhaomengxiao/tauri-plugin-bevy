@@ -79,24 +79,6 @@ export interface MouseInput {
 export type MouseEventType = 'move' | 'button' | 'wheel' | 'enter' | 'leave';
 
 /**
- * Options for configuring the Bevy plugin.
- */
-export interface BevyOptions {
-  /** Target frame rate (default: 60) */
-  targetFps?: number;
-  /** Whether the window should be transparent (default: true) */
-  transparent?: boolean;
-  /** Whether to enable the Bevy UI plugin (default: false) */
-  enableUi?: boolean;
-  /** Whether to enable the Bevy audio plugin (default: false) */
-  enableAudio?: boolean;
-  /** Whether to enable the Bevy animation plugin (default: false) */
-  enableAnimation?: boolean;
-  /** Whether to enable the Bevy GLTF plugin (default: false) */
-  enableGltf?: boolean;
-}
-
-/**
  * Camera preset names for common configurations.
  */
 export type CameraPreset = 'front' | 'top_down' | 'side' | 'isometric' | 'corner';
