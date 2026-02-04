@@ -7,7 +7,7 @@ use tauri::{
     AppHandle, Runtime,
 };
 
-use crate::viewport::SharedViewportRegistry;
+use crate::bevy::SharedViewportRegistry;
 use crate::BevyPluginOptions;
 use crate::Result;
 

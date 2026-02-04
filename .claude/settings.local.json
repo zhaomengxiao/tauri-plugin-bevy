@@ -18,7 +18,9 @@
       "Bash(pnpm install:*)",
       "Bash(cargo build:*)",
       "Bash(git checkout:*)",
-      "Bash(git merge:*)"
+      "Bash(git merge:*)",
+      "Skill(commit-commands:commit)",
+      "Skill(commit-commands:commit:*)"
     ],
     "additionalDirectories": [
       "D:\\ClineWorkSpace\\TauriBevyWidget"

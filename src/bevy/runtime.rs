@@ -12,13 +12,13 @@ use std::sync::Arc;
 use tauri::Runtime;
 
 use crate::models::MouseInput;
-use crate::viewport::{SharedViewportRegistry, ViewportClipRegistry};
-use crate::viewport_input::{
+use crate::bevy::viewport::{SharedViewportRegistry, ViewportClipRegistry};
+use crate::bevy::viewport_input::{
     ViewportInputPlugin, ViewportMouseEvent, ViewportKeyboardEvent, ViewportMouseButton,
     MouseEventType, ViewportInputState,
 };
-use crate::auto_camera::{CameraConfigRegistry, auto_create_cameras, auto_remove_cameras};
-use crate::scene::SceneQueryPlugin;
+use crate::bevy::auto_camera::{CameraConfigRegistry, auto_create_cameras, auto_remove_cameras};
+use crate::bevy::scene::SceneQueryPlugin;
 use tauri::WebviewWindow;
 
 /// Bevy runtime that manages the Bevy App and provides external frame control.
@@ -45,7 +45,7 @@ impl BevyRuntime {
     /// but before app.finish() and app.cleanup(). Use this to register custom plugins.
     pub fn new<R: Runtime>(
         window: WebviewWindow<R>,
-        viewport_registry: Arc<std::sync::Mutex<crate::viewport::ViewportRegistry>>,
+        viewport_registry: Arc<std::sync::Mutex<crate::bevy::viewport::ViewportRegistry>>,
         app_customizer: Option<crate::AppCustomizer>,
     ) -> Self {
         let mut app = App::new();
@@ -94,13 +94,13 @@ impl BevyRuntime {
         app.add_plugins(SceneQueryPlugin);
 
         // Add systems - replace window handle with Tauri window
-        app.add_systems(Startup, crate::window::replace_window_handle);
+        app.add_systems(Startup, crate::bevy::window::replace_window_handle);
         // Auto-create cameras for dynamically registered viewports
         app.add_systems(Update, auto_create_cameras);
         // Auto-remove cameras when their viewport is unregistered
         app.add_systems(Update, auto_remove_cameras);
         // Update viewports
-        app.add_systems(Update, crate::viewport::update_viewport);
+        app.add_systems(Update, crate::bevy::viewport::update_viewport);
 
         // Call the app customizer if provided
         // This allows applications to register custom plugins
@@ -155,13 +155,13 @@ impl BevyRuntime {
     pub fn handle_window_event(&mut self, event: tauri::WindowEvent) {
         match event {
             tauri::WindowEvent::Resized(size) => {
-                crate::window::handle_window_resize(size, &mut self.app)
+                crate::bevy::window::handle_window_resize(size, &mut self.app)
             }
             tauri::WindowEvent::ScaleFactorChanged {
                 scale_factor,
                 new_inner_size,
                 ..
-            } => crate::window::handle_window_factor_change(
+            } => crate::bevy::window::handle_window_factor_change(
                 scale_factor,
                 new_inner_size,
                 &mut self.app,
@@ -268,7 +268,7 @@ impl BevyRuntime {
         // Convert viewport-relative normalized coordinates to window-relative normalized coordinates
         // Input is (0-1) within the viewport, need to convert to (0-1) within the window
         let world = self.app.world_mut();
-        let viewport_registry = world.resource::<crate::viewport::SharedViewportRegistry>();
+        let viewport_registry = world.resource::<crate::bevy::viewport::SharedViewportRegistry>();
 
         // Get the viewport's normalized rect from the registry
         let viewport_rect = viewport_registry

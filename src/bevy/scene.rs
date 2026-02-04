@@ -15,6 +15,7 @@ pub struct EntityInfo {
 /// Serializable component data.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", content = "data")]
+#[allow(dead_code)]
 pub enum ComponentData {
     /// Transform component (position, rotation, scale)
     Transform {

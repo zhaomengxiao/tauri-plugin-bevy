@@ -109,22 +109,72 @@ cargo build --release   # Release build
 
 ### Plugin Structure
 
-The plugin follows Tauri's standard plugin architecture:
+The plugin is organized into three distinct layers:
+
+#### Directory Structure
+
+```
+src/
+├── lib.rs              # Plugin entry point, exports
+├── models.rs           # IPC request/response models
+├── error.rs            # Error types
+├── commands.rs         # Tauri command handlers
+│
+├── api/                # Shared API layer (desktop/mobile 共用)
+│   ├── mod.rs
+│   ├── viewport.rs     # Viewport management functions
+│   ├── camera.rs       # Camera control functions
+│   ├── scene.rs        # Scene query functions
+│   └── ticker.rs       # Frame rate helper
+│
+├── bevy/               # Bevy engine layer (操作 Bevy ECS 的代码)
+│   ├── mod.rs
+│   ├── runtime.rs      # BevyRuntime wrapper
+│   ├── viewport.rs     # ViewportRegistry, ViewportId, update_viewport system
+│   ├── viewport_input.rs # ViewportInputState, input event handling
+│   ├── auto_camera.rs  # Auto camera creation system
+│   ├── scene.rs        # Scene query functions
+│   └── window.rs       # Window handle bridging
+│
+├── desktop/            # Desktop platform specific (平台特定代码)
+│   ├── mod.rs          # Bevy<R> struct + platform-specific methods
+│   └── input.rs        # Input injection (keyboard/mouse/focus)
+│
+└── mobile/             # Mobile platform specific (待开发)
+    └── mod.rs          # Placeholder implementation
+```
+
+#### Layer Responsibilities
+
+| Layer | Responsibility | Example Contents |
+|-------|---------------|------------------|
+| **Root** | Plugin entry point and IPC | `lib.rs`, `commands.rs`, `models.rs`, `error.rs` |
+| **api/** | Shared business logic | `set_viewport()`, `set_camera_preset()`, `list_entities()` |
+| **bevy/** | Bevy ECS operations | `ViewportRegistry` resource, `update_viewport` system |
+| **desktop/** | Desktop platform API | `Bevy<R>` struct, `init_runtime()`, `handle_window_event()` |
+| **mobile/** | Mobile platform API | Placeholder for future native plugin |
+
+#### File Purposes
 
 | File | Purpose |
 |------|---------|
-| `src/lib.rs` | Plugin entry point, `BevyExt` trait, `AppCustomizer` type, command registration |
-| `src/commands.rs` | Tauri command handlers (async functions invoked from frontend) |
-| `src/desktop.rs` | Desktop implementation with `Bevy<R>` struct and `BevyFrameTicker` |
-| `src/mobile.rs` | Mobile-specific implementation stub |
-| `src/bevy_runtime.rs` | Core `BevyRuntime` struct wrapping Bevy `App` |
-| `src/viewport.rs` | Multi-viewport system (`ViewportRegistry`, `ViewportData`, `update_viewport` system) |
-| `src/viewport_input.rs` | Per-viewport mouse/keyboard input handling (`ViewportInputPlugin`, `ViewportInputState`, `sync_mouse_to_picking`) |
-| `src/auto_camera.rs` | Auto camera creation/cleanup system (`CameraConfigRegistry`, `auto_create_cameras`, `auto_remove_cameras`) |
-| `src/scene.rs` | Scene query API (`EntityInfo`, `SceneQueryCache`, `list_named_entities`) ⭐ NEW |
-| `src/window.rs` | Window handle bridging between Tauri and Bevy |
-| `src/models.rs` | Serde request/response models |
-| `src/error.rs` | Error types (`Error::Bevy`, `Error::BevyNotReady`, etc.) |
+| `lib.rs` | Plugin entry, exports, `BevyExt` trait, `AppCustomizer` type |
+| `commands.rs` | Tauri command handlers (IPC entry points) |
+| `models.rs` | Serde request/response models for IPC |
+| `error.rs` | Error types (`Error::Bevy`, `Error::BevyNotReady`, etc.) |
+| `api/viewport.rs` | `set_viewport()`, `set_viewport_with_clipping()` functions |
+| `api/camera.rs` | `set_camera_preset()`, `set_camera_transform()` functions |
+| `api/scene.rs` | `list_entities()` function |
+| `api/ticker.rs` | `BevyFrameTicker` frame rate helper |
+| `bevy/runtime.rs` | Core `BevyRuntime` struct wrapping Bevy `App` |
+| `bevy/viewport.rs` | `ViewportRegistry`, `ViewportData`, `update_viewport` system |
+| `bevy/viewport_input.rs` | `ViewportInputState`, `ViewportInputPlugin`, `sync_mouse_to_picking` |
+| `bevy/auto_camera.rs` | `CameraConfigRegistry`, `auto_create_cameras`, `auto_remove_cameras` |
+| `bevy/scene.rs` | `EntityInfo`, `SceneQueryCache`, `list_named_entities`, `list_cameras` |
+| `bevy/window.rs` | Window handle bridging between Tauri and Bevy |
+| `desktop/mod.rs` | `Bevy<R>` struct, init_runtime, update_without_sleep, reset_runtime |
+| `desktop/input.rs` | `inject_keyboard()`, `inject_mouse()`, focus management |
+| `mobile/mod.rs` | Mobile placeholder (future native plugin integration) |
 
 > **Note**: Demo scene code has been moved to `examples/tauri-app/src-tauri/src/bevy_plugin/` to decouple the plugin core from application-specific logic.
 
@@ -132,7 +182,7 @@ The plugin follows Tauri's standard plugin architecture:
 
 #### `Bevy<R>` (Desktop Implementation)
 
-Located in `src/desktop.rs`, this is the main plugin state managed by Tauri.
+Located in [`src/desktop/mod.rs`](src/desktop/mod.rs), this is the main plugin state managed by Tauri.
 
 ```rust
 pub struct Bevy<R: Runtime> {
@@ -156,7 +206,7 @@ pub struct Bevy<R: Runtime> {
 
 #### `BevyRuntime`
 
-Located in `src/bevy_runtime.rs`, wraps a Bevy `App` with external frame control.
+Located in [`src/bevy/runtime.rs`](src/bevy/runtime.rs), wraps a Bevy `App` with external frame control.
 
 ```rust
 pub struct BevyRuntime {
@@ -180,9 +230,9 @@ The plugin includes a complete mouse input system that enables picking interacti
 
 | Component | Location | Purpose |
 |-----------|----------|---------|
-| `ViewportInputPlugin` | `src/viewport_input.rs` | Plugin registering input systems |
-| `ViewportInputState` | `src/viewport_input.rs` | Resource storing per-viewport input state |
-| `sync_mouse_to_picking` | `src/viewport_input.rs` | System syncing input to Bevy's picking |
+| `ViewportInputPlugin` | `src/bevy/viewport_input.rs` | Plugin registering input systems |
+| `ViewportInputState` | `src/bevy/viewport_input.rs` | Resource storing per-viewport input state |
+| `sync_mouse_to_picking` | `src/bevy/viewport_input.rs` | System syncing input to Bevy's picking |
 | `BevyMouseInputManager` | `guest-js/index.ts` | Frontend API for mouse listeners |
 
 #### Coordinate System Conversion
@@ -331,7 +381,7 @@ private handleMouseEvent(event: MouseEvent, viewportId: string): void {
 
 #### Debugging Mouse Input
 
-Enable debug logging in [bevy_runtime.rs](src/bevy_runtime.rs#L278):
+Enable debug logging in [bevy/runtime.rs](src/bevy/runtime.rs):
 ```rust
 eprintln!("[BEVY DEBUG] Mouse coord: viewport({})=({:.3},{:.3}) -> window=({:.3},{:.3}) [viewport rect=({:.3},{:.3},{:.3},{:.3})]",
     viewport_id, x, y, wx, wy, vx, vy, vw, vh);
@@ -357,7 +407,7 @@ The system uses Bevy 0.18's picking API:
 
 #### `ViewportRegistry` and Multi-Viewport System
 
-Located in `src/viewport.rs`.
+Located in [`src/bevy/viewport.rs`](src/bevy/viewport.rs).
 
 ```rust
 #[derive(Resource, Default)]
@@ -507,10 +557,10 @@ The plugin includes an automatic camera creation and cleanup system that simplif
 
 | Component | Location | Purpose |
 |-----------|----------|---------|
-| `CameraConfigRegistry` | `src/auto_camera.rs` | Stores camera configurations per viewport |
-| `DefaultCameraConfig` | `src/auto_camera.rs` | Predefined camera presets |
-| `auto_create_cameras` | `src/auto_camera.rs` | System that creates cameras for new viewports |
-| `auto_remove_cameras` | `src/auto_camera.rs` | System that removes cameras when viewports are removed ⭐ NEW |
+| `CameraConfigRegistry` | `src/bevy/auto_camera.rs` | Stores camera configurations per viewport |
+| `DefaultCameraConfig` | `src/bevy/auto_camera.rs` | Predefined camera presets |
+| `auto_create_cameras` | `src/bevy/auto_camera.rs` | System that creates cameras for new viewports |
+| `auto_remove_cameras` | `src/bevy/auto_camera.rs` | System that removes cameras when viewports are removed |
 
 **Camera Presets:**
 
@@ -686,11 +736,11 @@ The plugin includes a scene query system that allows the frontend to inspect and
 
 | Component | Location | Purpose |
 |-----------|----------|---------|
-| `EntityInfo` | `src/scene.rs` | Serializable entity information |
-| `SceneQueryCache` | `src/scene.rs` | Resource for caching query results |
-| `SceneQueryPlugin` | `src/scene.rs` | Plugin registering scene query resources |
-| `list_named_entities` | `src/scene.rs` | Function to list entities with names |
-| `list_cameras` | `src/scene.rs` | Function to list camera entities |
+| `EntityInfo` | `src/bevy/scene.rs` | Serializable entity information |
+| `SceneQueryCache` | `src/bevy/scene.rs` | Resource for caching query results |
+| `SceneQueryPlugin` | `src/bevy/scene.rs` | Plugin registering scene query resources |
+| `list_named_entities` | `src/bevy/scene.rs` | Function to list entities with names |
+| `list_cameras` | `src/bevy/scene.rs` | Function to list camera entities |
 
 **EntityInfo Structure:**
 
@@ -1107,7 +1157,7 @@ const y = (event.clientY - visibleRect.top) / visibleRect.height;
 | File | Purpose |
 |------|---------|
 | [`src/models.rs`](src/models.rs) | `ViewportConfig` with optional clipping fields |
-| [`src/viewport.rs`](src/viewport.rs) | `ViewportData`, `ViewportClipData`, `sub_camera_view` logic |
+| [`src/bevy/viewport.rs`](src/bevy/viewport.rs) | `ViewportData`, `ViewportClipData`, `sub_camera_view` logic |
 | [`src/commands.rs`](src/commands.rs) | `set_viewport` with clipping support |
 | [`guest-js/index.ts`](guest-js/index.ts) | Clipping calculation in `calculateViewportConfig` |
 

@@ -29,26 +29,25 @@ mod desktop;
 #[cfg(mobile)]
 mod mobile;
 
-mod bevy_runtime;
+mod api;
+mod bevy;
 mod commands;
 mod error;
 mod models;
-mod viewport;
-mod viewport_input;
-mod window;
-mod auto_camera;
-mod scene;
 
 // Re-export key types for users
-pub use bevy_runtime::BevyRuntime;
-pub use viewport::{EditorCamera, SharedViewportRegistry, ViewportData, ViewportId, ViewportRegistry, ViewportClipData, ViewportClipRegistry, update_viewport};
-pub use viewport_input::{
+pub use bevy::{
+    BevyRuntime,
+    EditorCamera, SharedViewportRegistry, ViewportData, ViewportId, ViewportRegistry,
+    ViewportClipData, ViewportClipRegistry, update_viewport,
     ViewportInputPlugin, ViewportInputState, ViewportMouseEvent, ViewportKeyboardEvent,
-    ViewportMouseButton, MouseEventType, viewport_to_world_ray, point_in_viewport, window_to_viewport_coords
+    ViewportMouseButton, MouseEventType, viewport_to_world_ray, point_in_viewport,
+    window_to_viewport_coords,
+    CameraConfigRegistry, DefaultCameraConfig, auto_create_cameras, auto_remove_cameras,
+    css_to_physical_pixels, handle_window_factor_change, handle_window_resize,
+    physical_to_css_pixels, replace_window_handle,
+    EntityInfo, SceneQueryCache, SceneQueryPlugin,
 };
-pub use auto_camera::{CameraConfigRegistry, DefaultCameraConfig, auto_create_cameras, auto_remove_cameras};
-pub use window::{css_to_physical_pixels, handle_window_factor_change, handle_window_resize, physical_to_css_pixels, replace_window_handle};
-pub use scene::{EntityInfo, ComponentData, SceneQueryCache, SceneQueryPlugin};
 
 // Platform-specific Bevy type
 #[cfg(desktop)]
@@ -61,7 +60,7 @@ use mobile::Bevy;
 /// # 约束
 /// Bevy 0.18 不支持运行时动态插件。此回调在 app.finish() 之前调用，
 /// 是应用添加自定义 Bevy 插件和系统的唯一时机。
-pub type AppCustomizer = Box<dyn FnOnce(&mut bevy::prelude::App) + Send + 'static>;
+pub type AppCustomizer = Box<dyn FnOnce(&mut ::bevy::prelude::App) + Send + 'static>;
 
 /// Thread-safe wrapper for AppCustomizer
 ///
@@ -150,7 +149,7 @@ impl BevyPluginOptions {
     /// ```
     pub fn with_app_customizer<F>(mut self, f: F) -> Self
     where
-        F: FnOnce(&mut bevy::prelude::App) + Send + 'static,
+        F: FnOnce(&mut ::bevy::prelude::App) + Send + 'static,
     {
         self.app_customizer = Some(SyncAppCustomizer::new(Box::new(f)));
         self

@@ -411,13 +411,13 @@ pub enum CameraPreset {
 
 impl CameraPreset {
     /// Get the DefaultCameraConfig for this preset.
-    pub fn to_config(&self) -> crate::auto_camera::DefaultCameraConfig {
+    pub fn to_config(&self) -> crate::bevy::DefaultCameraConfig {
         match self {
-            CameraPreset::Front => crate::auto_camera::DefaultCameraConfig::front(),
-            CameraPreset::TopDown => crate::auto_camera::DefaultCameraConfig::top_down(),
-            CameraPreset::Side => crate::auto_camera::DefaultCameraConfig::side(),
-            CameraPreset::Isometric => crate::auto_camera::DefaultCameraConfig::isometric(),
-            CameraPreset::Corner => crate::auto_camera::DefaultCameraConfig::corner(),
+            CameraPreset::Front => crate::bevy::DefaultCameraConfig::front(),
+            CameraPreset::TopDown => crate::bevy::DefaultCameraConfig::top_down(),
+            CameraPreset::Side => crate::bevy::DefaultCameraConfig::side(),
+            CameraPreset::Isometric => crate::bevy::DefaultCameraConfig::isometric(),
+            CameraPreset::Corner => crate::bevy::DefaultCameraConfig::corner(),
         }
     }
 
@@ -432,8 +432,8 @@ impl CameraPreset {
     }
 }
 
-impl From<&crate::auto_camera::DefaultCameraConfig> for CameraTransform {
-    fn from(config: &crate::auto_camera::DefaultCameraConfig) -> Self {
+impl From<&crate::bevy::DefaultCameraConfig> for CameraTransform {
+    fn from(config: &crate::bevy::DefaultCameraConfig) -> Self {
         Self {
             position: config.position.to_array(),
             look_at: config.look_at.to_array(),
