@@ -40,28 +40,26 @@ pub struct ViewportData {
 /// Registry for multiple viewport data, keyed by ID.
 #[derive(Resource, Default)]
 pub struct ViewportRegistry {
-    pub viewports: HashMap<String, Arc<Mutex<ViewportData>>>,
+    pub viewports: HashMap<String, ViewportData>,
 }
 
 impl ViewportRegistry {
     /// Get viewport data by ID.
-    pub fn get(&self, id: &str) -> Option<&Arc<Mutex<ViewportData>>> {
+    pub fn get(&self, id: &str) -> Option<&ViewportData> {
         self.viewports.get(id)
     }
 
     /// Ensure a viewport exists, creating it if necessary.
-    pub fn ensure(&mut self, id: &str) -> Arc<Mutex<ViewportData>> {
+    /// Returns a mutable reference to the viewport data.
+    pub fn ensure(&mut self, id: &str) -> &mut ViewportData {
         if !self.viewports.contains_key(id) {
-            self.viewports.insert(
-                id.to_string(),
-                Arc::new(Mutex::new(ViewportData::default())),
-            );
+            self.viewports.insert(id.to_string(), ViewportData::default());
         }
-        self.viewports.get(id).unwrap().clone()
+        self.viewports.get_mut(id).unwrap()
     }
 
     /// Remove a viewport by ID.
-    pub fn remove(&mut self, id: &str) -> Option<Arc<Mutex<ViewportData>>> {
+    pub fn remove(&mut self, id: &str) -> Option<ViewportData> {
         self.viewports.remove(id)
     }
 
@@ -124,8 +122,7 @@ impl SharedViewportRegistry {
         clip_offset_y: f32,
     ) {
         let mut registry = self.0.lock().unwrap();
-        let viewport_data = registry.ensure(id);
-        let mut data = viewport_data.lock().unwrap();
+        let data = registry.ensure(id);
         data.x = x;
         data.y = y;
         data.width = width;
@@ -210,21 +207,20 @@ pub fn update_viewport(
         cameras
             .iter()
             .filter_map(|(_, viewport_id)| {
-                registry.get(&viewport_id.0).and_then(|data| {
-                    let d = data.lock().unwrap();
-                    Some((
+                registry.get(&viewport_id.0).map(|data| {
+                    (
                         viewport_id.0.clone(),
                         ViewportClipData {
-                            x: d.x,
-                            y: d.y,
-                            width: d.width,
-                            height: d.height,
-                            original_width: d.original_width,
-                            original_height: d.original_height,
-                            clip_offset_x: d.clip_offset_x,
-                            clip_offset_y: d.clip_offset_y,
+                            x: data.x,
+                            y: data.y,
+                            width: data.width,
+                            height: data.height,
+                            original_width: data.original_width,
+                            original_height: data.original_height,
+                            clip_offset_x: data.clip_offset_x,
+                            clip_offset_y: data.clip_offset_y,
                         },
-                    ))
+                    )
                 })
             })
             .collect()

@@ -3,14 +3,8 @@
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-/// Basic entity information for frontend.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct EntityInfo {
-    /// Entity ID (as a stable string identifier)
-    pub id: String,
-    /// Entity name if present
-    pub name: Option<String>,
-}
+// Re-export EntityInfo from models for use in Bevy ECS layer
+pub use crate::models::EntityInfo;
 
 /// Serializable component data.
 #[derive(Debug, Clone, Serialize, Deserialize)]

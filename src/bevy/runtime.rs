@@ -277,10 +277,7 @@ impl BevyRuntime {
             .unwrap()
             .viewports
             .get(&viewport_id)
-            .and_then(|data| {
-                let data = data.lock().unwrap();
-                Some((data.x, data.y, data.width, data.height))
-            });
+            .map(|data| (data.x, data.y, data.width, data.height));
 
         // Convert from viewport-relative (0-1) to window-relative (0-1)
         let window_normalized_pos = if let Some((vx, vy, vw, vh)) = viewport_rect {

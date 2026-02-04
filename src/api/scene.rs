@@ -8,19 +8,10 @@ use crate::{bevy, models, Result};
 pub fn list_entities(runtime: &mut bevy::BevyRuntime, filter: &str) -> Result<Vec<models::EntityInfo>> {
     let world = runtime.app_mut().world_mut();
 
-    let scene_entities = match filter {
+    let entities = match filter {
         "cameras" => bevy::list_cameras(world),
         _ => bevy::list_named_entities(world),
     };
-
-    // Convert scene::EntityInfo to models::EntityInfo
-    let entities = scene_entities
-        .into_iter()
-        .map(|e| models::EntityInfo {
-            id: e.id,
-            name: e.name,
-        })
-        .collect();
 
     Ok(entities)
 }
